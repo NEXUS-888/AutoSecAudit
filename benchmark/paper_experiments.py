@@ -7,7 +7,7 @@ Reproducible experiments behind the numbers in the paper (Sec. IV).
     python -m benchmark.paper_experiments all --reps 5
 
 Every run writes raw per-run JSON to benchmark/results/paper/<experiment>.json so the paper
-tables can be regenerated (generate_paper_plots.py reads these files). Targets are the built-in
+tables can be regenerated (academic/paper/scripts/generate_paper_plots.py reads these files). Targets are the built-in
 testbeds bound to 127.0.0.1; nothing else is contacted.
 """
 
@@ -28,7 +28,7 @@ import config
 from benchmark.metrics import GroundTruth, compute_metrics
 from benchmark.run_benchmark import BenchmarkEngine, resolve_truth_path
 from core.pipeline import ScanRequest, run_scan_pipeline
-from testsupport import LocalFixtureServer
+from testbed.testsupport import LocalFixtureServer
 
 OUT_DIR = Path(__file__).parent / "results" / "paper"
 THREAD_SWEEP = (1, 2, 4, 8, 16)

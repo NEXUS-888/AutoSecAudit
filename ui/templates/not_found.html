@@ -1,0 +1,12 @@
+{% extends "_app.html" %}
+{% block title %}Report not found{% endblock %}
+{% block content %}
+<section class="card card-pad" style="max-width: 560px;">
+    <h1>Report not found</h1>
+    <p class="lede">There is no report <code>{{ report_id }}</code> on this account. The scan may still be running, or the report was deleted.</p>
+    <div class="actions" style="margin-top: 24px;">
+        <a href="/history" class="btn btn-primary">Open history</a>
+        <a href="/scanner" class="btn">New scan</a>
+    </div>
+</section>
+{% endblock %}

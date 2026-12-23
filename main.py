@@ -227,7 +227,7 @@ def _compute_menu_counts() -> Tuple[int, int]:
     try:
         import unittest
         loader = unittest.TestLoader()
-        suite = loader.discover(".", pattern="test_*.py")
+        suite = loader.discover("tests", pattern="test_*.py", top_level_dir=".")
         test_count = suite.countTestCases()
     except Exception:
         test_count = 80
@@ -245,7 +245,7 @@ def interactive_menu():
         print("  [1] Start Web Dashboard Server (http://localhost:5000)")
         print("  [2] Run CLI Target Security Scan")
         print(f"  [3] List Discovered Scanner Plugins ({plugin_count} Plugins)")
-        print("  [4] Run Automated Verification Proof (verify_proof.py)")
+        print("  [4] Run Automated Verification Proof (tools/verify_proof.py)")
         print(f"  [5] Run Full Test Suite ({test_count} Automated Tests)")
         print("  [6] Exit")
         print("=" * 60)
@@ -281,9 +281,9 @@ def interactive_menu():
             elif choice == "4":
                 import subprocess
                 try:
-                    subprocess.run([sys.executable, "verify_proof.py"], timeout=180)
+                    subprocess.run([sys.executable, "tools/verify_proof.py"], timeout=180)
                 except subprocess.TimeoutExpired:
-                    print("\n[ERROR] verify_proof.py timed out after 180s.\n")
+                    print("\n[ERROR] tools/verify_proof.py timed out after 180s.\n")
             elif choice == "5":
                 import subprocess
                 try:

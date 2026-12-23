@@ -1,0 +1,12 @@
+# Keep secrets, local data and documents out of the image (the Dockerfile copies the whole folder)
+.env
+.git
+.venv
+data
+dist
+academic
+audit
+graphify-out
+tests
+launch
+**/__pycache__

@@ -395,6 +395,9 @@ class APIAbuseScanner(BaseScanner):
             url = base_url + path
             resp = self._safe_get(url)
             if resp is not None and resp.status_code < 500:
+                if resp.status_code == 200 and self.is_soft_404(resp):
+                    logger.debug(f"{path} only returns the app's home page; not an API endpoint")
+                    continue
                 discovered.append(path)
                 logger.info(f"Discovered API endpoint: {path} ({resp.status_code})")
 

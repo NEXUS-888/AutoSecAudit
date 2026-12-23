@@ -47,7 +47,7 @@ logged to `.git/audit-loop/usage.jsonl` and the loop stops when `AUTOSEC_LOOP_BU
 - **Files:** `core/x.py`
 - **Problem:** ...
 - **Required fix:** ...
-- **Check:** `{py} -m unittest test_something`
+- **Check:** `{py} -m unittest tests.test_something`
 ```
 Every issue needs at least one `Check:` command (`{py}` is the interpreter; exit 0 means pass). Without
 `**Verification:** mechanical` the checks still run first and gate the Claude review.

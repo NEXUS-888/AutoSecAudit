@@ -4,6 +4,7 @@ Consolidates scope check, plugin discovery/execution, intelligence post-processi
 and report generation across CLI, Web UI (async/sync), and MCP server.
 """
 
+import threading
 import logging
 import os
 from pathlib import Path
@@ -139,7 +140,17 @@ def run_scan_pipeline(
     reachability_timeout = float(req_dict.get("reachability_timeout", 5.0))
     treat_dev_artifacts_as_info = bool(req_dict.get("treat_dev_artifacts_as_info", False))
 
+    # Scanner threads report too, so events are sent one at a time and the percentage never goes down.
+    emit_lock = threading.RLock()
+    highest = [0]
+
     def emit(stage: str, message: str, progress: int = 0, detail: str = "", status: Optional[str] = None):
+        with emit_lock:
+            if stage != "error":
+                progress = highest[0] = max(progress, highest[0])
+            _send(stage, message, progress, detail, status)
+
+    def _send(stage, message, progress, detail, status):
         if progress_callback:
             try:
                 import inspect
@@ -159,7 +170,7 @@ def run_scan_pipeline(
                 logger.debug(f"Progress callback invocation error: {ex}")
 
     # 1. Scope check
-    emit("init", f"Verifying target scope: {target}...", 5)
+    emit("init", f"Checking that {target} may be scanned", 5)
     if not validate_target(target):
         emit("error", f"Invalid target URL or IP: {target}", 0, status="error")
         raise ValueError(f"Invalid target '{target}'. Please provide a valid URL or IP address.")
@@ -170,7 +181,7 @@ def run_scan_pipeline(
         raise PermissionError(f"Target not allowed: {allow_reason}")
 
     if not mock_mode and not skip_reachability:
-        emit("init", f"Checking pre-flight target reachability for {target}...", 8)
+        emit("init", f"Checking that {target} answers", 8)
         reachable, reach_msg = check_target_reachable(target, timeout=reachability_timeout)
         if not reachable:
             emit("error", f"Target is offline or unreachable: {reach_msg}", 0, status="error")
@@ -191,8 +202,7 @@ def run_scan_pipeline(
     generator_cls = req_dict.get("generator_cls") or kwargs.get("generator_cls") or ReportGenerator
 
     # 2. Load plugins
-    mode_label = "MOCK DEMO" if mock_mode else "REAL ACTIVE SCAN"
-    emit("init", f"Initializing {mode_label} engine [{profile.upper()} profile]...", 10)
+    emit("init", f"Loading the {profile} scanners{' (demo)' if mock_mode else ''}", 10)
     engine = engine_cls(mock_mode=mock_mode, profile=profile)
     if cancel_check:
         try:
@@ -215,7 +225,7 @@ def run_scan_pipeline(
     # 4. Auth
     if login_user and login_pass:
         engine.set_auth_credentials(login_user, login_pass, login_url=login_url)
-        emit("auth", f"Attempting automated login to {target} as {login_user}...", 12)
+        emit("auth", f"Signing in to {target} as {login_user}", 12)
 
     # 5. OpenAPI
     if openapi_spec:
@@ -233,16 +243,28 @@ def run_scan_pipeline(
         raise ScanCancelledError("Scan cancelled or timed out before plugins.")
 
     # 6. Run plugins
-    emit("crawling", "Crawling target for endpoints...", 16)
-    emit("scanning", "Starting plugin execution...", 20)
+    emit("crawling", "Crawling the target", 16)
+    live = []
+
+    def on_progress(message: str, fraction: float) -> None:
+        live.append(message)
+        emit("scanning", message, 20 + int(34 * fraction))
+
+    try:
+        engine.progress_hook = on_progress
+    except Exception:
+        pass  # an engine stand-in without attributes still scans, just without live lines
+    emit("scanning", "Starting the scanners", 20)
     engine.run_plugins()
+    if live:
+        engine.progress_hook = None  # a scanner that outlives the deadline must not report into later stages
     if hasattr(engine, "auth_result") and engine.auth_result:
         if engine.auth_result.success:
             emit("auth", f"Authenticated! Captured session ({len(engine.auth_result.cookies)} cookies).", 25)
         else:
             emit("auth", f"Auth note: {engine.auth_result.message}. Scanned public surface.", 25)
 
-    if hasattr(engine, "crawl_result") and engine.crawl_result:
+    if not live and hasattr(engine, "crawl_result") and engine.crawl_result:
         cr = engine.crawl_result
         emit("crawling", f"Discovered {len(cr.endpoints)} endpoints, {len(cr.forms)} forms", 30,
              f"Visited {cr.pages_visited} pages")
@@ -256,7 +278,7 @@ def run_scan_pipeline(
         raise ScanCancelledError("Scan cancelled or timed out after plugins.")
 
     # 7. Generate report
-    emit("processing", "Generating raw report...", 60)
+    emit("processing", "Collecting the results", 60)
     report = engine.generate_report()
     rep_id = getattr(report, "report_id", None)
     if not rep_id or not isinstance(rep_id, str):
@@ -276,7 +298,7 @@ def run_scan_pipeline(
         raise ScanCancelledError("Scan cancelled or timed out after report generation.")
 
     # 8. Correlator (before delta: stored reports hold merged findings, so compare merged with merged)
-    emit("enriching", "Correlating findings...", 65)
+    emit("enriching", "Merging duplicate findings", 65)
     correlator = Correlator()
     report.all_findings = correlator.merge_canonical(report.all_findings)
     report.all_findings = correlator.link_related(report.all_findings)

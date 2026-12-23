@@ -152,7 +152,7 @@ def accept(cand_dir, root=ROOT) -> int:
     """Copy the proving test into the repository and append a fix batch. Returns the batch number."""
     cand_dir, root = Path(cand_dir), Path(root)
     test = next(cand_dir.glob("test_cand_*.py"))
-    target = root / test.name
+    target = root / "tests" / test.name
     if target.exists():
         raise FileExistsError(f"{target.name} already exists: this candidate was already queued")
     text = (cand_dir / "finding.md").read_text(encoding="utf-8")
@@ -162,7 +162,7 @@ def accept(cand_dir, root=ROOT) -> int:
     backlog = backlog_path.read_text(encoding="utf-8")
     number = max([int(n) for n in re.findall(r"^## B(\d+) ", backlog, re.MULTILINE)] or [0]) + 1
     aud = max([int(n) for n in re.findall(r"### AUD-(\d+)", backlog)] or [0]) + 1
-    module = test.stem
+    module = f"tests.{test.stem}"
     section = (
         f"## B{number:02d} — Proven defect: {title}\n\n"
         f"### AUD-{aud} · {title}\n"
@@ -175,6 +175,7 @@ def accept(cand_dir, root=ROOT) -> int:
         "- **Acceptance:** the proving test passes; the full suite stays green; the change is limited to the "
         "defect.\n"
     )
+    target.parent.mkdir(exist_ok=True)
     shutil.copy(test, target)
     marker = re.search(r"^---\s*\n\n## Deferred", backlog, flags=re.MULTILINE)
     block = "---\n\n" + section

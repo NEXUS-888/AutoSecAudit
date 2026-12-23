@@ -24,8 +24,10 @@ AutoSecAudit is an automated Dynamic Application Security Testing (DAST) framewo
   - `timing.py`: Statistical latency calibration and 2-phase timing verification.
   - `fuzzer.py`: Deep recursive JSON body leaf mutator.
   - `utils.py`: Target safety allowlist (RFC 1918, localhost, practice targets only).
+  - `mcp_setup.py`: Install links and settings for AI assistants (the `/connect` page) and the MCP server check.
   - `openapi.py`: Swagger / OpenAPI 2.0 and 3.0+ endpoint importer.
 - `intelligence/`: Enrichment and decision engines.
+  - `explanations.py`: One table with the plain explanation and fix for every flaw type; the report, PDF, tickets and MCP server read it.
   - `danger_engine.py`: Plain-English real-world danger translation and letter grading (A+ to F).
   - `recipes.py`: Code fix generation (Node.js, Python, Nginx, WAF rules, Markdown dev tickets).
   - `compliance.py`: OWASP Top 10, CWE, and PCI-DSS compliance mapper.
@@ -36,8 +38,12 @@ AutoSecAudit is an automated Dynamic Application Security Testing (DAST) framewo
 - `plugins/`: 20 dynamic attack scanner plugins extending `BaseScanner`.
   - `base_plugin.py`: Abstract base class with baseline verification and safe request methods.
 - `reports/`: HTML and PDF report generator (`generator.py`) and Jinja2 templates.
-- `ui/`: Flask web application (`app.py`), static assets, and SSE event streaming.
+- `ui/`: Flask web application (`app.py`), static assets, and SSE event streaming. Every page extends `templates/_app.html` and uses the tokens in `static/css/app.css`; the report page gets the same file through `reports.generator.page_assets()`.
 - `testbed/`: Isolated vulnerable testbed sandbox application (`app.py`).
+- `tests/`: Unit tests (`test_*.py`). Run from the project root.
+- `launch/`: One-click `.bat` files, thin wrappers around `tools/launcher.py`.
+- `tools/`: Launcher and maintenance scripts.
+- `docs/`: `SETUP.md`, flowcharts, UI notes. `academic/`: paper, presentations, final report, poster.
 - `data/reports/`: Saved JSON, HTML, and PDF scan artifacts.
 
 ## Development & Testing Commands
@@ -48,8 +54,8 @@ AutoSecAudit is an automated Dynamic Application Security Testing (DAST) framewo
   ```
 - **Run Single Test Module**:
   ```bash
-  python -m unittest test_engine.py
-  python -m unittest test_sse.py
+  python -m unittest tests.test_engine
+  python -m unittest tests.test_sse
   ```
 - **Start Web Dashboard** (Port 5000):
   ```bash

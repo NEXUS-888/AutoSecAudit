@@ -1,0 +1,88 @@
+{% extends "_app.html" %}
+{% block title %}Connect AI{% endblock %}
+{% macro copy_box(id, label, text) %}
+<div class="copy-box">
+    <pre id="{{ id }}" class="code" tabindex="0" aria-label="{{ label }}">{{ text }}</pre>
+    <button type="button" class="btn" data-copy="{{ id }}">Copy</button>
+</div>
+{% endmacro %}
+{% block head %}
+<style>
+    .assistant { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 20px 24px; }
+    .assistant + .assistant { border-top: 1px solid var(--line); }
+    .assistant p { color: var(--text-2); }
+    .assistant > div:first-child { grid-column: 1; }
+    .copy-box { position: relative; grid-column: 1 / -1; margin-top: 12px; }
+    .code { padding: 12px 96px 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text-2); font: 400 13px/20px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 48px; }
+    .copy-box .btn { position: absolute; top: 7px; right: 8px; height: 32px; min-width: 72px; padding: 0 12px; font-size: 13px; }
+    .check-result { display: flex; align-items: center; gap: 12px; }
+    #testResult:empty { display: none; }
+    .asks { list-style: none; padding: 4px 20px 20px; }
+    .asks li { padding-top: 16px; }
+    .asks .code { font-family: var(--sans); padding: 12px 16px 52px; }
+    .asks .btn { top: auto; bottom: 8px; }
+    .asks h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
+    @media (max-width: 640px) { .assistant { padding: 20px 16px; grid-template-columns: minmax(0, 1fr); } .assistant > .btn { margin-top: 12px; } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Connect your AI assistant</h1>
+        <p class="lede">It can then scan your app, read the findings, fix the code and check the fix.</p>
+    </div>
+    {% if setup %}
+    <div class="check-result">
+        <span id="testResult" role="status"></span>
+        <button type="button" id="testConnection" class="btn" data-csrf="{{ csrf_token() }}">Test the server</button>
+    </div>
+    {% endif %}
+</div>
+
+{% if not setup %}
+<div class="alert alert-warning">Open this page on the computer that runs AutoSecAudit. The assistant starts the scanner there, so setup only works on that computer.</div>
+{% else %}
+<div class="scan-layout">
+    <section class="card" aria-label="Assistants">
+        <div class="assistant">
+            <div>
+                <h2>Cursor</h2>
+                <p>Cursor opens and asks you to confirm.</p>
+            </div>
+            <a class="btn btn-primary" href="{{ setup.cursor_link }}">Add to Cursor</a>
+        </div>
+        <div class="assistant">
+            <div>
+                <h2>VS Code</h2>
+                <p>VS Code opens and asks you to confirm. Use it with Copilot in agent mode.</p>
+            </div>
+            <a class="btn btn-primary" href="{{ setup.vscode_link }}">Add to VS Code</a>
+        </div>
+        <div class="assistant">
+            <div>
+                <h2>Claude Code</h2>
+                <p>Run this once in a terminal, then start Claude Code again.</p>
+            </div>
+            {{ copy_box('claudeCode', 'Command for Claude Code', setup.claude_code) }}
+        </div>
+        <div class="assistant">
+            <div>
+                <h2>Claude Desktop, Antigravity and others</h2>
+                <p>Add this to the assistant's MCP settings file. If the file already lists servers, add only the <code>autosecaudit</code> part.</p>
+            </div>
+            {{ copy_box('otherJson', 'Settings for other assistants', setup.json) }}
+        </div>
+    </section>
+
+    <aside class="card" aria-labelledby="askTitle">
+        <div class="card-head"><h2 id="askTitle">Then ask it</h2></div>
+        <ol class="asks">
+            <li><h3>Find problems</h3>{{ copy_box('ask1', 'Request to find problems', 'Scan http://127.0.0.1:8080 with AutoSecAudit and explain the worst findings.') }}</li>
+            <li><h3>Fix one</h3>{{ copy_box('ask2', 'Request to fix one', 'Fix the most serious finding in my code. Change only what is needed.') }}</li>
+            <li><h3>Check the fix</h3>{{ copy_box('ask3', 'Request to check the fix', 'Use AutoSecAudit to verify that the fix works.') }}</li>
+        </ol>
+    </aside>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>{{ inline_static('js/connect.js') }}</script>{% endblock %}

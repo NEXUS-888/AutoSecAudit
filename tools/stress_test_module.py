@@ -1,5 +1,5 @@
 """
-tools/stress_test_module.py MODULE N
+tools/stress_test_module.py MODULE N     (MODULE is a file in tests/, for example test_sse)
 
 Runs a unittest module N times while four busy-loop worker processes load the CPU,
 then reports the pass count: "<K> of <N> passes".
@@ -41,6 +41,8 @@ def main():
     # Strip .py extension if provided
     if module_name.endswith(".py"):
         module_name = module_name[:-3]
+    if not module_name.startswith("tests."):
+        module_name = f"tests.{module_name}"
 
     try:
         n_runs = int(sys.argv[2])

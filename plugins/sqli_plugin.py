@@ -27,7 +27,7 @@ SQL_ERROR_SIGNATURES = [
     r"microsoft ole db provider for sql server",
     r"microsoft sql native client error",
     r"odbc sql server driver",
-    r"\[sqlite_error\]",
+    r"\bsqlite_error\b",
     r"sqlite3\.operationalerror",
     r"sqlite\.error",
     r"pg_query\(\)",
@@ -359,6 +359,25 @@ class SQLiScanner(BaseScanner):
 
         return False
 
+    def _guessed_login_answer(self, url: str, modes: List[Any], login_posts_sent: List[int], max_login_requests: int) -> Optional[str]:
+        """
+        Text a guessed login address sends back to a wrong password, or None when nothing there handles a login.
+        Without this check, addresses that do not exist use up the request budget before the real login is tried.
+        """
+        wrong = {"username": "autosec_invalid_user", "email": "autosec_invalid_user", "user": "autosec_invalid_user",
+                 "password": "wrong_password_999", "pass": "wrong_password_999"}
+        for _, kwargs_builder in modes:
+            if login_posts_sent[0] >= max_login_requests:
+                return None
+            login_posts_sent[0] += 1
+            resp = self._safe_request("POST", url, timeout=REQUEST_TIMEOUT, allow_redirects=False, **kwargs_builder(wrong))
+            if resp is None or resp.status_code in (404, 405) or resp.status_code >= 500:
+                continue
+            if resp.status_code == 200 and self.is_soft_404(resp):
+                continue
+            return str(getattr(resp, "text", "") or "").lower()
+        return None
+
     def _test_login_endpoints(self, base_url: str) -> None:
         """POST common login forms with SQL injection payloads using both JSON and form encoding."""
         max_login_requests = getattr(config, "MAX_LOGIN_PROBE_REQUESTS", 25)
@@ -393,17 +412,22 @@ class SQLiScanner(BaseScanner):
                 break
             url = f"{base_url}{login_path}"
 
+            answer = ""
+            if login_path not in discovered_login_paths:
+                answer = self._guessed_login_answer(url, modes, login_posts_sent, max_login_requests)
+                if answer is None:
+                    continue
+
             disc_fields = fields_by_path.get(login_path, [])
             candidate_pairs = []
             if disc_fields:
                 user_f = next((f for f in disc_fields if any(u in f.lower() for u in ("user", "email", "login", "account", "name"))), disc_fields[0])
                 pass_f = next((f for f in disc_fields if any(p in f.lower() for p in ("pass", "pwd"))), "password")
                 candidate_pairs.append((user_f, pass_f))
-            candidate_pairs.extend([
-                ("username", "password"),
-                ("email", "password"),
-                ("user", "pass"),
-            ])
+            guesses = [("username", "password"), ("email", "password"), ("user", "pass")]
+            if "email" in answer:  # e.g. "Invalid email or password."
+                guesses.insert(0, ("email", "password"))
+            candidate_pairs.extend(guesses)
             seen_pairs = set()
             unique_pairs = []
             for u, p in candidate_pairs:

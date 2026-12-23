@@ -112,7 +112,7 @@ class Correlator:
 
             if len(group) == 1:
                 f = group[0]
-                if canonical_sev:
+                if canonical_sev and (f.severity or "").lower() != "info":  # nothing to fix stays that way
                     f.severity = canonical_sev
                 if not getattr(f, "reporting_tools", None):
                     f.reporting_tools = [f.tool_name] if f.tool_name else []
@@ -142,7 +142,8 @@ class Correlator:
             tools_sorted = sorted(tools)
             tool_str = ", ".join(tools_sorted)
 
-            sev = canonical_sev if canonical_sev else best.severity
+            only_info = all((getattr(x, "severity", "") or "").lower() == "info" for x in group)
+            sev = canonical_sev if canonical_sev and not only_info else best.severity
 
             # Merge references
             all_refs = []

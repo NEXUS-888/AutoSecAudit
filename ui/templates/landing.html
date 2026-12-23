@@ -3,2298 +3,402 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>AutoSecAudit — Autonomous Web Application Security Auditing Framework</title>
+    <meta name="description" content="AutoSecAudit tests web apps on your computer or private network for security flaws and explains how to fix them.">
+    <title>AutoSecAudit — Security testing for your own web apps</title>
     <link rel="icon" type="image/png" href="/static/favicon.png">
+    <script>
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('autosec-theme') || 'dark');
+        document.documentElement.classList.add('js');
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+    <style>{{ inline_static('css/app.css') }}</style>
     <style>
-        :root {
-            --bg-base: #04060a;
-            --bg-surface: #080c14;
-            --bg-card: #0d121e;
-            --bg-elevated: #131a2c;
-            --bg-input: #05080e;
-            --bg-node: #090e18;
-            --bg-chip: rgba(13, 18, 30, 0.7);
-            
-            --border-color: rgba(148, 163, 184, 0.12);
-            --border-subtle: rgba(255, 255, 255, 0.05);
-            --border-active: rgba(99, 102, 241, 0.45);
-            --border-cyan: rgba(6, 182, 212, 0.4);
-            --border-emerald: rgba(16, 185, 129, 0.4);
-            --border-rose: rgba(244, 63, 94, 0.4);
-            
-            --fg-primary: #f1f5f9;
-            --fg-secondary: #94a3b8;
-            --fg-muted: #64748b;
-            
-            --accent-indigo: #6366f1;
-            --accent-cyan: #06b6d4;
-            --accent-emerald: #10b981;
-            --accent-rose: #f43f5e;
-            
-            --glass-bg: rgba(6, 9, 16, 0.85);
-            --font-sans: 'Plus Jakarta Sans', sans-serif;
-            --font-mono: 'JetBrains Mono', monospace;
-        }
-
-        [data-theme="light"] {
-            --bg-base: #f8fafc;
-            --bg-surface: #ffffff;
-            --bg-card: #ffffff;
-            --bg-elevated: #f1f5f9;
-            --bg-input: #f8fafc;
-            --bg-node: #ffffff;
-            --bg-chip: #ffffff;
-            
-            --border-color: #e2e8f0;
-            --border-subtle: #f1f5f9;
-            --border-active: rgba(99, 102, 241, 0.5);
-            --border-cyan: rgba(6, 182, 212, 0.5);
-            --border-emerald: rgba(16, 185, 129, 0.5);
-            --border-rose: rgba(244, 63, 94, 0.5);
-            
-            --fg-primary: #0f172a;
-            --fg-secondary: #334155;
-            --fg-muted: #64748b;
-            --glass-bg: rgba(255, 255, 255, 0.95);
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: var(--font-sans);
-            background-color: var(--bg-base);
-            color: var(--fg-primary);
-            line-height: 1.6;
-            overflow-x: hidden;
-            background-image: 
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.09) 0%, transparent 40%),
-                radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.07) 0%, transparent 40%),
-                radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.05) 0%, transparent 45%);
-            background-attachment: fixed;
-            transition: background-color 0.2s ease, color 0.2s ease;
-        }
-
-        /* ── Global Pipeline Scroll Tracker Rail ────────────── */
-        .pipeline-scroll-rail {
-            position: fixed;
-            right: 1.5rem;
-            top: 50%;
-            transform: translateY(-50%);
-            display: flex;
-            flex-direction: column;
-            gap: 1.25rem;
-            z-index: 900;
-            pointer-events: none;
-        }
-
-        .rail-step {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-family: var(--font-mono);
-            font-size: 0.65rem;
-            color: var(--fg-muted);
-            opacity: 0.35;
-            transition: opacity 0.2s ease, color 0.2s ease;
-        }
-
-        .rail-step.active {
-            opacity: 1;
-            color: var(--accent-cyan);
-            font-weight: 700;
-        }
-
-        .rail-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
-        @media (max-width: 1200px) {
-            .pipeline-scroll-rail { display: none; }
-        }
-
-        /* ── Navbar ─────────────────────────────────────────── */
-        .navbar {
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            height: 68px;
-            background: var(--glass-bg);
-            border-bottom: 1px solid var(--border-color);
-            z-index: 1000;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0 2.5rem;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            transition: background-color 0.2s ease, border-color 0.2s ease;
-        }
-
-        .nav-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            text-decoration: none;
-            color: var(--fg-primary);
-            font-weight: 800;
-            font-size: 1.2rem;
-            letter-spacing: -0.02em;
-        }
-
-        .brand-badge-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 14px rgba(94, 106, 210, 0.35);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            flex-shrink: 0;
-        }
-        .brand-badge-icon img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        }
-
-        .nav-links {
-            display: flex;
-            align-items: center;
-            gap: 1.6rem;
-            list-style: none;
-        }
-
-        .nav-link {
-            text-decoration: none;
-            color: var(--fg-secondary);
-            font-size: 0.84rem;
-            font-weight: 600;
-            letter-spacing: -0.01em;
-            cursor: pointer;
-            transition: color 0.15s ease;
-        }
-
-        .nav-link:hover { color: var(--accent-indigo); }
-
-        .nav-actions {
-            display: flex;
-            align-items: center;
-            gap: 0.9rem;
-        }
-
-        /* ── Tactical Buttons ───────────────────────────────── */
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            padding: 0.6rem 1.25rem;
-            border-radius: 8px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            font-family: var(--font-sans);
-            text-decoration: none;
-            cursor: pointer;
-            border: 1px solid transparent;
-            transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-        }
-
-        .btn:active { transform: scale(0.98); }
-
-        .btn-primary {
-            background: linear-gradient(135deg, var(--accent-indigo), #4338ca);
-            color: white;
-            box-shadow: 0 2px 10px rgba(99, 102, 241, 0.35);
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 16px rgba(99, 102, 241, 0.55);
-            color: white;
-        }
-
-        .btn-secondary {
-            background: var(--bg-card);
-            color: var(--fg-primary);
-            border: 1px solid var(--border-color);
-        }
-
-        .btn-secondary:hover {
-            background: var(--bg-elevated);
-            border-color: var(--accent-indigo);
-            transform: translateY(-2px);
-        }
-
-        .theme-toggle-btn {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            color: var(--fg-primary);
-            width: 36px;
-            height: 36px;
-            min-width: 36px;
-            min-height: 36px;
-            flex-shrink: 0;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
-        }
-
-        .theme-toggle-btn:hover { border-color: var(--accent-indigo); }
-
-        /* ── Hero Section ───────────────────────────────────── */
-        .hero {
-            position: relative;
-            z-index: 1;
-            padding: 125px 2.5rem 60px;
-            max-width: 1400px;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1.05fr 0.95fr;
-            gap: 3.5rem;
-            align-items: center;
-            min-height: calc(100vh - 68px);
-        }
-
-        .platform-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.35rem 0.9rem;
-            border-radius: 6px;
-            background: rgba(99, 102, 241, 0.14);
-            border: 1px solid rgba(99, 102, 241, 0.35);
-            color: #818cf8;
-            font-size: 0.76rem;
-            font-family: var(--font-mono);
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            margin-bottom: 1.25rem;
-        }
-
-        .status-dot-pulse {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--accent-emerald);
-            box-shadow: 0 0 6px var(--accent-emerald);
-        }
-
-        .hero-title {
-            font-size: 3.3rem;
-            font-weight: 900;
-            line-height: 1.12;
-            letter-spacing: -0.035em;
-            margin-bottom: 1.25rem;
-            color: var(--fg-primary);
-        }
-
-        .hero-title .highlight-accent {
-            color: var(--accent-cyan);
-            text-shadow: 0 0 20px rgba(6, 182, 212, 0.3);
-        }
-
-        .hero-desc {
-            font-size: 1.06rem;
-            color: var(--fg-secondary);
-            margin-bottom: 1.75rem;
-            max-width: 620px;
-            line-height: 1.65;
-        }
-
-        /* ── Instant Value Proposition Pillars ──────────────── */
-        .why-value-chips {
-            display: flex;
-            flex-direction: column;
-            gap: 0.65rem;
-            margin-bottom: 2rem;
-        }
-
-        .value-chip-row {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--fg-primary);
-            background: var(--bg-chip);
-            border: 1px solid var(--border-color);
-            padding: 0.45rem 0.85rem;
-            border-radius: 6px;
-            width: fit-content;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-            transition: background-color 0.2s ease, border-color 0.2s ease;
-        }
-
-        .chip-icon-tag {
-            font-family: var(--font-mono);
-            font-size: 0.72rem;
-            font-weight: 800;
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-        .chip-green { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
-        .chip-cyan { background: rgba(6, 182, 212, 0.15); color: #06b6d4; border: 1px solid rgba(6, 182, 212, 0.3); }
-        .chip-purple { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
-
-        .hero-cta-row {
-            display: flex;
-            align-items: center;
-            gap: 1.1rem;
-            flex-wrap: wrap;
-            margin-bottom: 2.25rem;
-        }
-
-        .evidence-metrics-bar {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1rem;
-            padding-top: 1.75rem;
-            border-top: 1px solid var(--border-color);
-        }
-
-        .metric-block .metric-val {
-            font-size: 1.6rem;
-            font-weight: 800;
-            font-family: var(--font-mono);
-            color: var(--fg-primary);
-            letter-spacing: -0.02em;
-        }
-
-        .metric-block .metric-lbl {
-            font-size: 0.7rem;
-            color: var(--fg-muted);
-            font-family: var(--font-mono);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        /* ── Hardware-Accelerated 3D Telemetry Console ─────── */
-        .hero-telemetry-wrapper {
-            position: relative;
-            perspective: 1000px;
-        }
-
-        .floating-chip {
-            position: absolute;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 0.4rem 0.8rem;
-            border-radius: 8px;
-            font-family: var(--font-mono);
-            font-size: 0.72rem;
-            font-weight: 800;
-            color: var(--accent-cyan);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-            pointer-events: none;
-            z-index: 20;
-            will-change: transform;
-            transition: transform 0.1s ease-out, background-color 0.2s ease;
-        }
-
-        .chip-1 { top: -20px; right: 20px; color: #10b981; border-color: rgba(16, 185, 129, 0.45); }
-        .chip-2 { bottom: 10px; left: -26px; color: #f43f5e; border-color: rgba(244, 63, 94, 0.45); }
-        .chip-3 { top: 40%; right: -28px; color: #f59e0b; border-color: rgba(245, 158, 11, 0.45); }
-
-        .telemetry-console {
-            background: var(--bg-surface);
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-            overflow: hidden;
-            font-family: var(--font-mono);
-            font-size: 0.78rem;
-            will-change: transform;
-            transition: transform 0.1s ease-out, background-color 0.2s ease, border-color 0.2s ease;
-            position: relative;
-        }
-
-        .console-topbar {
-            background: var(--bg-elevated);
-            padding: 0.75rem 1rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .console-pills {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .pill-target {
-            background: rgba(99, 102, 241, 0.12);
-            padding: 2px 8px;
-            border-radius: 4px;
-            color: #38bdf8;
-            font-weight: 600;
-        }
-
-        .pill-running {
-            background: rgba(16, 185, 129, 0.15);
-            color: #10b981;
-            border: 1px solid rgba(16, 185, 129, 0.3);
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .console-body {
-            padding: 1.25rem;
-            display: flex;
-            flex-direction: column;
-            gap: 1.1rem;
-            background: var(--bg-surface);
-        }
-
-        .telemetry-section-title {
-            color: var(--fg-secondary);
-            font-size: 0.7rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            margin-bottom: 0.4rem;
-        }
-
-        /* Surface Discovery Progress */
-        .progress-line-wrap {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 4px;
-        }
-        .progress-bar-bg {
-            height: 6px;
-            background: var(--border-color);
-            border-radius: 3px;
-            overflow: hidden;
-        }
-        .progress-bar-fill {
-            height: 100%;
-            width: 100%;
-            background: linear-gradient(90deg, #6366f1, #06b6d4);
-        }
-        .discovery-stats-row {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 0.5rem;
-            font-size: 0.72rem;
-            color: var(--fg-secondary);
-            margin-top: 0.5rem;
-        }
-        .discovery-stats-row span strong { color: var(--fg-primary); }
-
-        /* Scanner Execution Grid */
-        .scanner-nodes-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.45rem;
-        }
-
-        .scanner-node-item {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 0.45rem 0.65rem;
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .scanner-tag {
-            font-weight: 700;
-            color: #93c5fd;
-        }
-
-        .scanner-res {
-            color: #10b981;
-            font-weight: 600;
-        }
-        .scanner-res.alert { color: #f43f5e; font-weight: 700; }
-
-        /* Correlation & Diff Pipeline */
-        .corr-gate-row {
-            display: grid;
-            grid-template-columns: 1.4fr 1fr;
-            gap: 0.75rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 0.75rem 0.9rem;
-            border-radius: 8px;
-        }
-
-        .flow-math {
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-weight: 600;
-            color: var(--fg-secondary);
-            font-size: 0.74rem;
-        }
-        .flow-math .num-raw { color: #f59e0b; font-weight: 700; }
-        .flow-math .num-corr { color: #38bdf8; font-weight: 700; }
-        .flow-math .num-conf { color: #f43f5e; font-weight: 800; }
-
-        .gate-status-box {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 6px;
-            font-weight: 800;
-            color: #f43f5e;
-        }
-        .gate-fail-pill {
-            background: rgba(244, 63, 94, 0.2);
-            border: 1px solid rgba(244, 63, 94, 0.4);
-            padding: 3px 8px;
-            border-radius: 4px;
-            color: #ffe4e6;
-        }
-
-        /* Live Terminal Log */
-        .console-stream {
-            background: var(--bg-input);
-            border: 1px solid var(--border-color);
-            padding: 0.65rem 0.85rem;
-            border-radius: 6px;
-            height: 90px;
-            overflow-y: auto;
-            color: var(--fg-secondary);
-            font-size: 0.72rem;
-            line-height: 1.45;
-        }
-
-        /* ── Viewport Scroll Reveal Transitions ──────────────── */
-        .reveal-section {
-            opacity: 0;
-            transform: translateY(20px);
-            transition: opacity 0.5s ease-out, transform 0.5s ease-out;
-            will-change: opacity, transform;
-        }
-
-        .reveal-section.is-visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-
-        /* ── Differentiator (SAST vs DAST Flow) ─────────────── */
-        .section {
-            position: relative;
-            z-index: 1;
-            padding: 100px 2.5rem;
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        .section-header {
-            text-align: center;
-            max-width: 820px;
-            margin: 0 auto 3.5rem;
-        }
-
-        .section-tag {
-            font-size: 0.75rem;
-            font-family: var(--font-mono);
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: var(--accent-cyan);
-            margin-bottom: 0.6rem;
-            display: inline-block;
-        }
-
-        .section-title {
-            font-size: 2.35rem;
-            font-weight: 900;
-            letter-spacing: -0.03em;
-            margin-bottom: 0.9rem;
-            color: var(--fg-primary);
-        }
-
-        .section-desc {
-            font-size: 1.02rem;
-            color: var(--fg-secondary);
-        }
-
-        .flow-compare-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 2rem;
-        }
-
-        .flow-panel {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 2.25rem;
-            transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
-        }
-
-        .flow-panel:hover {
-            transform: translateY(-3px);
-        }
-
-        .flow-panel.sast {
-            border-color: rgba(244, 63, 94, 0.25);
-            background: var(--bg-card);
-        }
-
-        .flow-panel.dast {
-            border-color: rgba(16, 185, 129, 0.35);
-            background: var(--bg-card);
-        }
-
-        .flow-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 1.5rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid var(--border-subtle);
-        }
-
-        .flow-header h3 { font-size: 1.2rem; font-weight: 800; color: var(--fg-primary); }
-
-        .flow-steps-v {
-            display: flex;
-            flex-direction: column;
-            gap: 0.75rem;
-            font-family: var(--font-mono);
-            font-size: 0.84rem;
-        }
-
-        .flow-step-node {
-            background: var(--bg-node);
-            border: 1px solid var(--border-color);
-            padding: 0.65rem 1rem;
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            color: var(--fg-primary);
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            transition: background-color 0.2s ease, color 0.2s ease;
-        }
-
-        .flow-step-node span {
-            color: var(--fg-primary);
-        }
-
-        .flow-step-node span:last-child {
-            color: var(--fg-muted);
-        }
-
-        .flow-step-arrow {
-            text-align: center;
-            color: var(--fg-muted);
-            font-size: 0.9rem;
-            line-height: 1;
-        }
-
-        .node-crit {
-            border-color: rgba(244, 63, 94, 0.4);
-            font-weight: 700;
-        }
-        .node-crit span {
-            color: #f43f5e !important;
-        }
-
-        .node-ok {
-            border-color: rgba(16, 185, 129, 0.4);
-            font-weight: 700;
-        }
-        .node-ok span {
-            color: #10b981 !important;
-        }
-
-        /* ── 4-Stage Security Engine Pipeline ──────────────── */
-        .pipeline-section {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 18px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-        }
-
-        .pipeline-track {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.25rem;
-            position: relative;
-        }
-
-        .pipeline-card {
-            background: var(--bg-elevated);
-            border: 1px solid var(--border-color);
-            border-radius: 10px;
-            padding: 1.75rem 1.4rem;
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
-        }
-
-        .pipeline-card:hover {
-            border-color: var(--border-active);
-            transform: translateY(-4px);
-        }
-
-        .pipeline-num {
-            font-family: var(--font-mono);
-            font-size: 0.72rem;
-            font-weight: 800;
-            color: var(--accent-cyan);
-            text-transform: uppercase;
-            margin-bottom: 0.6rem;
-        }
-
-        .pipeline-card h4 {
-            font-size: 1.12rem;
-            font-weight: 800;
-            margin-bottom: 0.75rem;
-            color: var(--fg-primary);
-        }
-
-        .pipeline-card p {
-            font-size: 0.84rem;
-            color: var(--fg-secondary);
-            margin-bottom: 1.25rem;
-            line-height: 1.5;
-        }
-
-        .pipeline-meta {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            padding: 0.6rem 0.75rem;
-            border-radius: 6px;
-            font-family: var(--font-mono);
-            font-size: 0.74rem;
-            color: var(--fg-secondary);
-        }
-
-        /* ── Live Attack Path / Threat Graph Section ───────── */
-        .attack-graph-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 2.25rem;
-            font-family: var(--font-mono);
-            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
-        }
-
-        .graph-flow-horizontal {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            overflow-x: auto;
-            padding: 1.5rem 0.5rem;
-        }
-
-        .graph-node {
-            background: var(--bg-elevated);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 0.85rem 1.1rem;
-            text-align: center;
-            min-width: 140px;
-            flex-shrink: 0;
-            transition: background-color 0.2s ease, border-color 0.2s ease;
-        }
-
-        .graph-node.vulnerable {
-            border-color: #ef4444;
-            box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
-        }
-
-        .graph-node .node-type {
-            font-size: 0.68rem;
-            color: var(--fg-muted);
-            text-transform: uppercase;
-            margin-bottom: 0.25rem;
-        }
-
-        .graph-node .node-name {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: var(--fg-primary);
-        }
-
-        .graph-arrow {
-            color: #ef4444;
-            font-weight: 800;
-            font-size: 1.2rem;
-            flex-shrink: 0;
-        }
-
-        /* ── Real Security Findings Table ───────────────────── */
-        .findings-table-wrap {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            overflow: hidden;
-            font-family: var(--font-mono);
-            font-size: 0.8rem;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-        }
-
-        .findings-row-head {
-            background: var(--bg-elevated);
-            padding: 0.85rem 1.25rem;
-            display: grid;
-            grid-template-columns: 100px 1.8fr 1.2fr 120px 100px;
-            color: var(--fg-muted);
-            font-weight: 700;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .findings-row {
-            padding: 1rem 1.25rem;
-            display: grid;
-            grid-template-columns: 100px 1.8fr 1.2fr 120px 100px;
-            align-items: center;
-            border-bottom: 1px solid var(--border-subtle);
-            transition: background-color 0.15s ease;
-            color: var(--fg-primary);
-        }
-
-        .findings-row:hover {
-            background-color: var(--bg-elevated);
-        }
-
-        .findings-row:last-child { border-bottom: none; }
-
-        .finding-title-text {
-            color: var(--fg-primary) !important;
-        }
-
-        .sev-pill {
-            display: inline-block;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 0.72rem;
-            font-weight: 800;
-            text-align: center;
-            width: fit-content;
-        }
-
-        .sev-crit { background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4); }
-        .sev-high { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
-        .sev-med { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
-
-        /* ── Action Box ─────────────────────────────────────── */
-        .action-box {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 3.5rem 2.5rem;
-            text-align: center;
-            margin: 40px auto 80px;
-            max-width: 1000px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
-            color: var(--fg-primary);
-        }
-
-        .action-box h2 {
-            font-size: 2.2rem;
-            font-weight: 900;
-            letter-spacing: -0.02em;
-            margin-bottom: 0.8rem;
-            color: var(--fg-primary);
-        }
-
-        .action-form {
-            display: flex;
-            max-width: 580px;
-            margin: 2rem auto 0;
-            gap: 0.75rem;
-        }
-
-        .action-input {
-            flex: 1;
-            background: var(--bg-input);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 0.85rem 1.25rem;
-            color: var(--fg-primary);
-            font-family: var(--font-mono);
-            font-size: 0.92rem;
-            outline: none;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
-        }
-
-        .action-input:focus {
-            border-color: var(--accent-indigo);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
-        }
-
-        /* ── High-Contrast Centered Auth Modal ──────────────── */
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: rgba(0, 0, 0, 0.78);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            display: none;
-            align-items: center;
-            justify-content: center;
-            z-index: 99999;
-            padding: 1.5rem;
-        }
-
-        .modal-overlay.active {
-            display: flex !important;
-        }
-
-        .auth-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            width: 100%;
-            max-width: 440px;
-            color: #f1f5f9;
-        }
-
-        .modal-close {
-            position: absolute;
-            top: 1rem;
-            right: 1.25rem;
-            background: transparent;
-            border: none;
-            color: var(--fg-muted);
-            font-size: 1.5rem;
-            font-weight: 700;
-            cursor: pointer;
-            line-height: 1;
-            padding: 0.25rem;
-            transition: color 0.15s ease;
-        }
-
-        .modal-close:hover { color: var(--fg-primary); }
-
-        .auth-tabs {
-            display: flex;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 1.5rem;
-        }
-
-        .auth-tab {
-            flex: 1;
-            padding: 0.75rem;
-            text-align: center;
-            font-weight: 800;
-            font-size: 0.92rem;
-            color: var(--fg-muted);
-            cursor: pointer;
-            border-bottom: 2px solid transparent;
-            transition: all 0.15s ease;
-        }
-
-        .auth-tab.active {
-            color: var(--accent-indigo);
-            border-bottom-color: var(--accent-indigo);
-        }
-
-        .form-group { margin-bottom: 1.15rem; }
-
-        .form-label {
-            display: block;
-            font-size: 0.82rem;
-            font-weight: 700;
-            margin-bottom: 0.4rem;
-            color: var(--fg-secondary);
-        }
-
-        .form-control {
-            width: 100%;
-            background: var(--bg-input);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 0.8rem 1rem;
-            color: var(--fg-primary);
-            font-family: var(--font-sans);
-            font-size: 0.92rem;
-            outline: none;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
-        }
-
-        .form-control:focus {
-            border-color: var(--accent-indigo);
-            box-shadow: 0 0 10px rgba(99, 102, 241, 0.25);
-        }
-
-        .auth-alert {
-            padding: 0.85rem 1rem;
-            border-radius: 8px;
-            font-size: 0.84rem;
-            font-weight: 600;
-            margin-bottom: 1.25rem;
-            display: none;
-            line-height: 1.45;
-        }
-
-        .auth-alert.error { background: rgba(244, 63, 94, 0.18); color: #f87171; border: 1px solid rgba(244, 63, 94, 0.4); display: block; }
-        .auth-alert.success { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); display: block; }
-        .auth-alert.info { background: rgba(6, 182, 212, 0.18); color: #38bdf8; border: 1px solid rgba(6, 182, 212, 0.4); display: block; }
-
-        /* ═══════════════════════════════════════════════════════
-           COMPREHENSIVE LIGHT THEME OVERRIDES (Guaranteed Precedence)
-           ═══════════════════════════════════════════════════════ */
-        [data-theme="light"] body {
-            background-color: #f8fafc !important;
-            color: #0f172a !important;
-            background-image: 
-                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.06) 0%, transparent 40%),
-                radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.05) 0%, transparent 40%),
-                radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.04) 0%, transparent 45%) !important;
-        }
-
-        [data-theme="light"] .navbar {
-            background: rgba(255, 255, 255, 0.95) !important;
-            border-bottom: 1px solid #e2e8f0 !important;
-        }
-
-        [data-theme="light"] .nav-brand {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .nav-link {
-            color: #475569 !important;
-        }
-        [data-theme="light"] .nav-link:hover,
-        [data-theme="light"] .nav-link.active {
-            color: #4f46e5 !important;
-        }
-
-        [data-theme="light"] .platform-badge {
-            background: #eef2ff !important;
-            border-color: #c7d2fe !important;
-            color: #4338ca !important;
-        }
-
-        [data-theme="light"] .hero-title {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .hero-title .highlight-accent {
-            color: #0891b2 !important;
-            text-shadow: none !important;
-        }
-
-        [data-theme="light"] .hero-desc {
-            color: #334155 !important;
-        }
-
-        [data-theme="light"] .value-chip-row {
-            background: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
-            color: #0f172a !important;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
-        }
-
-        [data-theme="light"] .value-chip-row .chip-green {
-            background: #ecfdf5 !important;
-            color: #047857 !important;
-            border: 1px solid #a7f3d0 !important;
-        }
-
-        [data-theme="light"] .value-chip-row .chip-cyan {
-            background: #ecfeff !important;
-            color: #0e7490 !important;
-            border: 1px solid #a5f3fc !important;
-        }
-
-        [data-theme="light"] .value-chip-row .chip-purple {
-            background: #f5f3ff !important;
-            color: #6d28d9 !important;
-            border: 1px solid #ddd6fe !important;
-        }
-
-        [data-theme="light"] .metric-block .metric-val {
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .metric-block .metric-lbl {
-            color: #475569 !important;
-        }
-
-        [data-theme="light"] .telemetry-console {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.08) !important;
-        }
-
-        [data-theme="light"] .console-topbar {
-            background: #f8fafc !important;
-            border-bottom: 1px solid #e2e8f0 !important;
-        }
-
-        [data-theme="light"] .console-body {
-            background: #ffffff !important;
-        }
-
-        [data-theme="light"] .scanner-node-item {
-            background: #f8fafc !important;
-            border: 1px solid #e2e8f0 !important;
-        }
-        [data-theme="light"] .scanner-tag {
-            color: #2563eb !important;
-        }
-        [data-theme="light"] .scanner-res {
-            color: #15803d !important;
-        }
-        [data-theme="light"] .scanner-res.alert {
-            color: #b91c1c !important;
-        }
-
-        [data-theme="light"] .corr-gate-row {
-            background: #f8fafc !important;
-            border: 1px solid #e2e8f0 !important;
-        }
-        [data-theme="light"] .flow-math .num-raw { color: #854d0e !important; }
-        [data-theme="light"] .flow-math .num-corr { color: #0369a1 !important; }
-        [data-theme="light"] .flow-math .num-conf { color: #991b1b !important; }
-        [data-theme="light"] #discoveryProgressText { color: #0369a1 !important; }
-        [data-theme="light"] .pill-target { background: #e0f2fe !important; color: #0369a1 !important; }
-        [data-theme="light"] .pill-running { background: #dcfce7 !important; border-color: #86efac !important; color: #15803d !important; }
-
-        .log-alert { color: #f43f5e; font-weight: 700; }
-        .log-success { color: #10b981; font-weight: 600; }
-        [data-theme="light"] .log-alert { color: #b91c1c !important; }
-        [data-theme="light"] .log-success { color: #15803d !important; }
-
-        [data-theme="light"] .console-stream {
-            background: #f8fafc !important;
-            border: 1px solid #e2e8f0 !important;
-            color: #334155 !important;
-        }
-
-        [data-theme="light"] .floating-chip {
-            background: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
-        }
-        [data-theme="light"] .chip-1 { color: #15803d !important; border-color: #86efac !important; }
-        [data-theme="light"] .chip-2 { color: #b91c1c !important; border-color: #fca5a5 !important; }
-        [data-theme="light"] .chip-3 { color: #854d0e !important; border-color: #fde047 !important; }
-
-        [data-theme="light"] .section-title {
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .section-desc {
-            color: #334155 !important;
-        }
-
-        [data-theme="light"] .flow-panel {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
-        }
-
-        [data-theme="light"] .flow-panel.sast {
-            border-color: #fecdd3 !important;
-            background: linear-gradient(180deg, #ffffff 0%, #fff1f2 100%) !important;
-        }
-
-        [data-theme="light"] .flow-panel.dast {
-            border-color: #a7f3d0 !important;
-            background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%) !important;
-        }
-
-        [data-theme="light"] .flow-header h3 {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .flow-step-node {
-            background: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
-            color: #0f172a !important;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-        }
-
-        [data-theme="light"] .flow-step-node span {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .flow-step-node span:last-child {
-            color: #64748b !important;
-        }
-
-        [data-theme="light"] .flow-step-node.node-crit {
-            background: #fff1f2 !important;
-            border-color: #fecdd3 !important;
-        }
-        [data-theme="light"] .flow-step-node.node-crit span {
-            color: #e11d48 !important;
-        }
-
-        [data-theme="light"] .flow-step-node.node-ok {
-            background: #ecfdf5 !important;
-            border-color: #a7f3d0 !important;
-        }
-        [data-theme="light"] .flow-step-node.node-ok span {
-            color: #059669 !important;
-        }
-
-        [data-theme="light"] .pipeline-section {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04) !important;
-        }
-
-        [data-theme="light"] .pipeline-card {
-            background: #f8fafc !important;
-            border: 1px solid #e2e8f0 !important;
-        }
-        [data-theme="light"] .pipeline-card:hover {
-            background: #ffffff !important;
-            border-color: #6366f1 !important;
-            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.1) !important;
-        }
-
-        [data-theme="light"] .pipeline-card h4 {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .pipeline-card p {
-            color: #334155 !important;
-        }
-
-        [data-theme="light"] .pipeline-meta {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            color: #475569 !important;
-        }
-
-        [data-theme="light"] .attack-graph-card {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.05) !important;
-        }
-
-        [data-theme="light"] .graph-node {
-            background: #f8fafc !important;
-            border: 1px solid #e2e8f0 !important;
-        }
-        [data-theme="light"] .graph-node .node-name {
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .graph-node.vulnerable {
-            background: #fff1f2 !important;
-            border-color: #f43f5e !important;
-        }
-
-        [data-theme="light"] .findings-table-wrap {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04) !important;
-        }
-
-        [data-theme="light"] .findings-row-head {
-            background: #f1f5f9 !important;
-            color: #475569 !important;
-            border-bottom: 1px solid #e2e8f0 !important;
-        }
-
-        [data-theme="light"] .findings-row {
-            border-bottom: 1px solid #e2e8f0 !important;
-            color: #1e293b !important;
-        }
-        [data-theme="light"] .findings-row:hover {
-            background-color: #f8fafc !important;
-        }
-        [data-theme="light"] .finding-title-text {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .action-box {
-            background: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06) !important;
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .action-box h2 {
-            color: #0f172a !important;
-        }
-
-        [data-theme="light"] .action-input {
-            background: #f8fafc !important;
-            border: 1px solid #cbd5e1 !important;
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .action-input:focus {
-            background: #ffffff !important;
-            border-color: #6366f1 !important;
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15) !important;
-        }
-
-        [data-theme="light"] .auth-card {
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.2) !important;
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .auth-card h3 {
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .form-label {
-            color: #334155 !important;
-        }
-        [data-theme="light"] .form-control {
-            background: #f8fafc !important;
-            border: 1px solid #cbd5e1 !important;
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .form-control:focus {
-            background: #ffffff !important;
-            border-color: #6366f1 !important;
-        }
-        [data-theme="light"] .modal-close {
-            color: #64748b !important;
-        }
-        [data-theme="light"] .modal-close:hover {
-            color: #0f172a !important;
-        }
-        [data-theme="light"] .auth-tabs {
-            border-bottom-color: #e2e8f0 !important;
-        }
-        [data-theme="light"] .auth-tab {
-            color: #475569 !important;
-        }
-        [data-theme="light"] .auth-tab.active {
-            color: #4f46e5 !important;
-            border-bottom-color: #4f46e5 !important;
-        }
-        [data-theme="light"] .gate-fail-pill {
-            background: #fee2e2 !important;
-            border-color: #fca5a5 !important;
-            color: #991b1b !important;
-        }
-        [data-theme="light"] .sev-crit {
-            background: #fee2e2 !important;
-            color: #991b1b !important;
-            border-color: #fca5a5 !important;
-        }
-        [data-theme="light"] .sev-high {
-            background: #ffedd5 !important;
-            color: #9a3412 !important;
-            border-color: #fdba74 !important;
-        }
-        [data-theme="light"] .sev-med {
-            background: #fef3c7 !important;
-            color: #854d0e !important;
-            border-color: #fde047 !important;
-        }
-        [data-theme="light"] .btn-secondary {
-            background: #ffffff !important;
-            color: #0f172a !important;
-            border-color: #cbd5e1 !important;
-        }
-        [data-theme="light"] .btn-secondary:hover {
-            background: #f1f5f9 !important;
-            border-color: #6366f1 !important;
-        }
-        [data-theme="light"] .theme-toggle-btn {
-            border-color: #cbd5e1 !important;
-            color: #0f172a !important;
-            background: #ffffff !important;
-        }
-
-        /* ── Responsive ─────────────────────────────────────── */
-        @media (max-width: 1024px) {
-            .hero { grid-template-columns: 1fr; padding-top: 100px; }
-            .flow-compare-grid { grid-template-columns: 1fr; }
-            .pipeline-track { grid-template-columns: 1fr 1fr; }
-            .navbar { padding: 0 1.5rem; }
-            .nav-links { display: none; }
-            .findings-row-head, .findings-row { grid-template-columns: 80px 1.5fr 1fr 90px; }
-            .findings-row-head span:last-child, .findings-row span:last-child { display: none; }
-            .floating-chip { display: none; }
-        }
-        .visually-hidden {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            margin: -1px;
-            overflow: hidden;
-            clip: rect(0, 0, 0, 0);
-            white-space: nowrap;
-            border: 0;
+        html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+        body { overflow-x: hidden; }
+        .topbar-inner, .wrap { max-width: 1280px; }
+        .wrap { margin: 0 auto; padding: 0 24px; }
+        .account form { display: flex; }
+
+        /* Hero */
+        .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; min-height: calc(100vh - 56px); padding-top: 48px; padding-bottom: 48px; }
+        .hero h1 { font-size: 56px; line-height: 60px; letter-spacing: -0.025em; text-wrap: balance; }
+        .hero-desc { margin-top: 20px; max-width: 540px; font-size: 18px; line-height: 28px; color: var(--text-2); }
+        .value-list { margin-top: 32px; }
+        .value-chip-row { display: grid; grid-template-columns: 144px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+        .value-chip-row strong { font-weight: 600; }
+        .value-chip-row span { color: var(--text-2); }
+        .hero .actions { margin-top: 32px; }
+
+        /* Replay of a scan. The card tilts with the cursor and the three labels drift against it. */
+        .telemetry { position: relative; padding: 40px 0; perspective: 1000px; }
+        .telemetry-console { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28); transition: transform 120ms ease-out; }
+        .console-bar { display: flex; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--raised); }
+        .console-body { display: grid; gap: 20px; padding: 20px; }
+        .console-title { margin-bottom: 8px; font-size: 13px; color: var(--text-3); }
+        .console-counts, .console-merge { display: flex; flex-wrap: wrap; gap: 4px 24px; color: var(--text-2); }
+        .console-counts strong, .console-merge strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+        .scanner-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .scanner-grid > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+        .scanner-grid .sev { color: var(--text-2); }
+        .console-stream { height: 144px; overflow: hidden; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 400 13px/20px var(--mono); color: var(--text-2); }
+        .console-stream .hit { color: var(--critical); }
+        .floating-chip { position: absolute; z-index: 2; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); font-size: 13px; color: var(--text); pointer-events: none; transition: transform 120ms ease-out; }
+        .chip-1 { top: 16px; right: 32px; }
+        .chip-2 { bottom: 16px; left: 24px; }
+        .chip-3 { bottom: 8px; right: 48px; }
+        .caption { font-size: 13px; color: var(--text-3); }
+
+        /* Measured results */
+        .evidence { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; padding-top: 32px; padding-bottom: 32px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        .evidence dt { color: var(--text-2); }
+        .evidence dd { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
+        .evidence > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+        .evidence .caption { grid-column: 1 / -1; }
+
+        /* Sections */
+        .section { padding-top: 96px; }
+        .section-head { max-width: 640px; margin-bottom: 32px; }
+        .section h2 { font-size: 32px; line-height: 40px; letter-spacing: -0.015em; }
+        .section-head p { margin-top: 12px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+        .section h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+        .js .reveal-section { opacity: 0; transform: translateY(12px); transition: opacity 400ms var(--ease), transform 400ms var(--ease); }
+        .js .reveal-section.is-visible { opacity: 1; transform: none; }
+
+        .flow-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .flow-steps { margin-top: 16px; list-style: none; }
+        .flow-step-node { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+        .flow-step-node span:last-child { color: var(--text-3); text-align: right; }
+        .flow-step-node:last-child { font-weight: 500; }
+
+        .pipeline-track { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .pipeline-card { display: flex; flex-direction: column; padding: 24px; }
+        .pipeline-card + .pipeline-card { border-left: 1px solid var(--line); }
+        .pipeline-num { color: var(--accent-text); font: 500 13px/20px var(--mono); }
+        .pipeline-card h3 { margin-top: 8px; }
+        .pipeline-card p { margin: 8px 0 24px; color: var(--text-2); }
+        .pipeline-meta { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+
+        .attack-path { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; list-style: none; }
+        .graph-node { position: relative; padding: 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); }
+        .graph-node + .graph-node::before { content: ""; position: absolute; right: 100%; top: 50%; width: 40px; height: 1px; background: var(--line-strong); }
+        .graph-node + .graph-node::after { content: ""; position: absolute; right: calc(100% + 4px); top: calc(50% - 3px); width: 6px; height: 6px; border: solid var(--text-3); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+        .graph-node p { margin-top: 4px; color: var(--text-2); }
+        .graph-node .sev { margin-top: 12px; }
+
+        .action-box { margin-top: 96px; padding: 48px; }
+        .action-box h2 { font-size: 24px; line-height: 32px; }
+        .action-form { display: flex; gap: 12px; max-width: 640px; margin-top: 24px; }
+        .action-form .input { height: 44px; font: 400 15px/24px var(--mono); }
+        .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 48px; padding-bottom: 48px; color: var(--text-3); }
+
+        [data-theme="light"] .telemetry-console { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12); }
+        [data-theme="light"] .floating-chip { background: var(--surface); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+        [data-theme="light"] .flow-step-node, [data-theme="light"] .pipeline-meta, [data-theme="light"] .value-chip-row { border-color: rgba(15, 23, 42, 0.14); }
+        [data-theme="light"] .attack-graph-card, [data-theme="light"] .action-box, [data-theme="light"] .findings-table-wrap { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
+
+        @media (max-width: 1080px) {
+            .topbar .nav { display: none; }
+            .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; min-height: 0; }
+            .flow-compare-grid { grid-template-columns: minmax(0, 1fr); }
+            .pipeline-track, .attack-path { grid-template-columns: 1fr 1fr; }
+            .pipeline-card:nth-child(3) { border-left: 0; }
+            .pipeline-card:nth-child(n + 3) { border-top: 1px solid var(--line); }
+            .graph-node:nth-child(3)::before, .graph-node:nth-child(3)::after { display: none; }
         }
         @media (max-width: 640px) {
-            .navbar { padding: 0 0.5rem; }
-            .nav-brand { font-size: 0.95rem; gap: 0.4rem; }
-            .brand-badge-icon { width: 28px; height: 28px; }
-            .nav-actions { gap: 0.35rem; }
-            #userAuthControls { display: flex; align-items: center; gap: 0.35rem; }
-            .navbar .btn { padding: 0.4rem 0.65rem; font-size: 0.78rem; min-height: 24px; min-width: 24px; }
-            .nav-cta-btn { padding: 0.4rem 0.65rem; font-size: 0.78rem; min-height: 24px; min-width: 24px; }
-            .section { padding: 40px 1rem; min-width: 0; max-width: 100%; box-sizing: border-box; }
-            .section-header { margin: 0 auto 2rem; max-width: 100%; }
-            .hero { padding: 95px 1rem 40px; min-width: 0; max-width: 100%; box-sizing: border-box; }
-            .hero-left { min-width: 0; max-width: 100%; box-sizing: border-box; }
-            .hero-telemetry-wrapper { min-width: 0; max-width: 100%; box-sizing: border-box; }
-            .telemetry-console { min-width: 0; max-width: 100%; box-sizing: border-box; }
-            .value-chip-row { width: 100%; max-width: 100%; white-space: normal; }
-            .pipeline-track { grid-template-columns: 1fr; }
-            .evidence-metrics-bar { grid-template-columns: 1fr 1fr; max-width: 100%; }
-            .flow-compare-grid { grid-template-columns: 1fr; }
-            .flow-panel { padding: 1.25rem 1rem; min-width: 0; max-width: 100%; }
-            .pipeline-card { padding: 1.25rem 1rem; min-width: 0; max-width: 100%; }
-            .attack-graph-card { padding: 1.25rem 0.75rem; min-width: 0; max-width: 100%; }
-            .graph-flow-horizontal { min-width: 0; max-width: 100%; }
-            .findings-table-wrap { overflow-x: auto; max-width: 100%; min-width: 0; }
-            .action-box { padding: 2rem 1rem; margin: 30px auto 50px; min-width: 0; max-width: 100%; }
-            .action-form { flex-direction: column; width: 100%; max-width: 100%; }
-            .action-input { width: 100%; max-width: 100%; }
-            .hero-title { font-size: 2.1rem; word-break: break-word; }
-            .auth-card { padding: 1.75rem 1.25rem; max-width: 100%; }
-            .discovery-stats-row { grid-template-columns: 1fr 1fr; }
-            .scanner-nodes-grid { grid-template-columns: 1fr; }
+            .wrap { padding: 0 16px; }
+            .hero { padding-top: 40px; padding-bottom: 32px; }
+            .hero h1 { font-size: 36px; line-height: 40px; }
+            .hero-desc { font-size: 16px; line-height: 24px; }
+            .value-chip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+            .hero .actions .btn { width: 100%; }
+            .telemetry { padding: 0; }
+            .floating-chip { display: none; }
+            .console-bar { flex-direction: column; gap: 4px; }
+            .scanner-grid { grid-template-columns: minmax(0, 1fr); }
+            .evidence { grid-template-columns: 1fr 1fr; padding-top: 24px; padding-bottom: 24px; }
+            .section { padding-top: 64px; }
+            .section h2 { font-size: 24px; line-height: 32px; }
+            .pipeline-track, .attack-path { grid-template-columns: minmax(0, 1fr); }
+            .attack-path { gap: 12px; }
+            .pipeline-card + .pipeline-card { border-left: 0; border-top: 1px solid var(--line); }
+            .graph-node::before, .graph-node::after { display: none; }
+            .flow-step-node { flex-direction: column; gap: 4px; }
+            .flow-step-node span:last-child { text-align: left; font-weight: 400; }
+            .action-box { margin-top: 64px; padding: 24px 16px; }
+            .action-form { flex-direction: column; }
+            .account .btn-optional { display: none; }
         }
     </style>
 </head>
 <body>
-
-    <!-- ── Global Pipeline Scroll Tracker Rail ────────────── -->
-    <div class="pipeline-scroll-rail">
-        <div class="rail-step active" id="rail-hero"><span class="rail-dot"></span> 01 RECON</div>
-        <div class="rail-step" id="rail-sast"><span class="rail-dot"></span> 02 DAST PROOF</div>
-        <div class="rail-step" id="rail-pipeline"><span class="rail-dot"></span> 03 4-STAGE ENGINE</div>
-        <div class="rail-step" id="rail-threat"><span class="rail-dot"></span> 04 ATTACK PATH</div>
-        <div class="rail-step" id="rail-findings"><span class="rail-dot"></span> 05 FINDINGS</div>
-        <div class="rail-step" id="rail-audit"><span class="rail-dot"></span> 06 AUDIT</div>
-    </div>
-
-    <!-- ── Navbar ─────────────────────────────────────────── -->
-    <nav class="navbar">
-        <a href="/" class="nav-brand">
-            <div class="brand-badge-icon">
-                <img src="/static/logo.jpg" alt="AutoSecAudit Logo">
-            </div>
-            AutoSecAudit
-        </a>
-
-        <ul class="nav-links">
-            <li><a href="#why-autosec" class="nav-link">Why DAST vs SAST</a></li>
-            <li><a href="#pipeline" class="nav-link">4-Stage Pipeline</a></li>
-            <li><a href="#threat-graph" class="nav-link">Attack Path Graph</a></li>
-            <li><a href="#findings" class="nav-link">Findings</a></li>
-            <li><a href="#metrics" class="nav-link">Benchmark</a></li>
-            <li><a href="/history" class="nav-link">Scan History</a></li>
-            <li>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand" aria-label="AutoSecAudit home"><img src="/static/logo.jpg" alt=""><span>AutoSecAudit</span></a>
+            <nav class="nav" aria-label="Main">
+                <a href="#why-autosec">Why</a>
+                <a href="#pipeline">How it works</a>
+                <a href="#threat-graph">Attack path</a>
+                <a href="#findings">Findings</a>
+                <a href="/history">History</a>
+            </nav>
+            <div class="account">
+                <button type="button" id="themeToggle" class="btn btn-quiet btn-icon" onclick="toggleTheme()" aria-label="Switch between light and dark theme" title="Switch theme">
+                    <svg id="themeIcon" class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+                </button>
                 {% if user %}
-                    <a href="/dashboard" class="nav-link">Scanner Console</a>
+                <span class="account-name">{{ user.username }}</span>
+                <form method="POST" action="/logout">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-quiet">Sign out</button>
+                </form>
+                <a href="/scanner" class="btn btn-primary btn-optional">New scan</a>
                 {% else %}
-                    <a href="javascript:void(0)" onclick="requireAuthPrompt('Please sign in to access the security scanner console.')" class="nav-link">Scanner Console</a>
-                {% endif %}
-            </li>
-        </ul>
-
-        <div class="nav-actions">
-            <!-- Theme Toggle Button (Preserves test_theme.py hooks) -->
-            <button id="themeToggle" class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Dark/Light Mode">
-                <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                </svg>
-            </button>
-
-            <div id="userAuthControls">
-                {% if user %}
-                    <span style="font-size: 0.85rem; font-weight: 700; color: var(--accent-emerald); font-family: var(--font-mono); margin-right: 0.5rem;">
-                        ● {{ user.username }}
-                    </span>
-                    <a href="/dashboard" class="btn btn-secondary">Console</a>
-                    <form method="POST" action="/logout" style="display: inline; margin: 0;">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-secondary" style="padding: 0.6rem 0.8rem; cursor: pointer;">Logout</button>
-                    </form>
-                {% else %}
-                    <button onclick="openAuthModal('login')" class="btn btn-secondary">Sign In</button>
-                    <button onclick="requireAuthPrompt('Please sign in or create an account to start scanning.')" class="btn btn-primary nav-cta-btn">Launch Scanner</button>
+                <a href="/login" class="btn btn-quiet">Sign in</a>
+                <a href="/register" class="btn btn-optional">Create account</a>
                 {% endif %}
             </div>
         </div>
-    </nav>
+    </header>
 
     <main id="main-content">
-    <!-- ── Hero Section ───────────────────────────────────── -->
-    <section class="hero" id="sec-hero">
-        <div class="hero-left">
-            <div class="platform-badge">
-                <span class="status-dot-pulse"></span>
-                Autonomous DAST Security Orchestrator
-            </div>
-            <h1 class="hero-title">
-                Prove What Actually Breaks in <span class="highlight-accent">Production</span>.
-            </h1>
-            <p class="hero-desc">
-                Static code review only guesses theoretical risks. <strong>AutoSecAudit</strong> orchestrates 14+ scanner plugins in parallel, actively probes running APIs and containers, delivers <strong>100% verified exploit proof (0 hallucinations)</strong>, and gates CI/CD builds on confirmed regressions.
-            </p>
-
-            <!-- ── Instant "Why Use AutoSecAudit" Value Proposition Chips ── -->
-            <div class="why-value-chips">
-                <div class="value-chip-row">
-                    <span class="chip-icon-tag chip-green">0% Hallucinations</span>
-                    <span>Proves exploitable flaws over live HTTP request & response payloads</span>
+        <section class="wrap hero" id="sec-hero">
+            <div>
+                <h1>Attack your own web app before someone else does</h1>
+                <p class="hero-desc">AutoSecAudit runs {{ scanner_count }} scanners against an app on your computer or private network, shows the response that proves each flaw, and explains how to fix it.</p>
+                <div class="value-list">
+                    <div class="value-chip-row"><strong>Shows its proof</strong><span>Each finding keeps the payload and what the server answered</span></div>
+                    <div class="value-chip-row"><strong>Explains the fix</strong><span>Plain-language impact, code examples and OWASP, CWE and PCI DSS references</span></div>
+                    <div class="value-chip-row"><strong>Guards builds</strong><span>Stops a CI build when findings reach the severity you choose</span></div>
                 </div>
-                <div class="value-chip-row">
-                    <span class="chip-icon-tag chip-cyan">2.84x Speedup</span>
-                    <span>Orchestrates 14 security engines concurrently in ~64.8s thread pool</span>
-                </div>
-                <div class="value-chip-row">
-                    <span class="chip-icon-tag chip-purple">CI/CD Gate</span>
-                    <span>Set-theoretic delta diffing halts pull requests with new critical flaws</span>
+                <div class="actions">
+                    <a href="/scanner" class="btn btn-primary btn-large">Start a scan</a>
+                    <button type="button" class="btn btn-large" onclick="replayScan()">Replay the example</button>
                 </div>
             </div>
 
-            <div class="hero-cta-row">
-                {% if user %}
-                    <a href="/dashboard" class="btn btn-primary" style="padding: 0.85rem 1.75rem; font-size: 0.95rem;">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                            <polygon points="5 3 19 12 5 21 5 3"/>
-                        </svg>
-                        Start Security Scan
-                    </a>
-                {% else %}
-                    <button onclick="requireAuthPrompt('Create an account or sign in to start your automated security audit.')" class="btn btn-primary" style="padding: 0.85rem 1.75rem; font-size: 0.95rem;">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                            <polygon points="5 3 19 12 5 21 5 3"/>
-                        </svg>
-                        Start Security Scan
-                    </button>
-                {% endif %}
-                
-                <button onclick="replayLiveTelemetry()" class="btn btn-secondary" style="padding: 0.85rem 1.4rem; font-size: 0.95rem;">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-                    </svg>
-                    Replay Telemetry
-                </button>
-            </div>
-
-            <!-- Evidence Benchmark Metrics -->
-            <div class="evidence-metrics-bar" id="metrics">
-                <div class="metric-block">
-                    <div class="metric-val" id="metric-latency">64.8s</div>
-                    <div class="metric-lbl">Audit Latency (k=8)</div>
-                </div>
-                <div class="metric-block">
-                    <div class="metric-val" id="metric-scanners">14 Nodes</div>
-                    <div class="metric-lbl">Parallel Scanners</div>
-                </div>
-                <div class="metric-block">
-                    <div class="metric-val" id="metric-noise">-38.2%</div>
-                    <div class="metric-lbl">Noise Cut (47/76)</div>
-                </div>
-                <div class="metric-block">
-                    <div class="metric-val" id="metric-prec">97.9%</div>
-                    <div class="metric-lbl">Precision (46/47 TP)</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ── Right Side: Live Security Telemetry Console ── -->
-        <div class="hero-telemetry-wrapper" id="heroConsoleWrapper">
-            <div class="floating-chip chip-1" id="chip1">NMAP :443 [OPEN]</div>
-            <div class="floating-chip chip-2" id="chip2">JWT alg:none [CRITICAL]</div>
-            <div class="floating-chip chip-3" id="chip3">OWASP A03:2021</div>
-
-            <div class="telemetry-console" id="telemetryCard">
-                <div class="console-topbar">
-                    <div class="console-pills">
-                        <span style="color: var(--fg-secondary); font-size: 0.72rem;">TARGET</span>
-                        <span class="pill-target">http://localhost:3000</span>
-                    </div>
-                    <div class="pill-running">
-                        <span class="status-dot-pulse"></span>
-                        AUDIT ENGINE: ACTIVE (k=8)
-                    </div>
-                </div>
-
-                <div class="console-body">
-                    <!-- Surface Discovery -->
-                    <div>
-                        <div class="progress-line-wrap">
-                            <span class="telemetry-section-title">01. Surface Discovery (BFS + OpenAPI)</span>
-                            <span id="discoveryProgressText" style="color: #38bdf8; font-weight: 700;">100% COMPLETE</span>
+            <div>
+                <div class="telemetry" id="heroConsoleWrapper">
+                    <div class="floating-chip chip-1" id="chip1">SQL injection on /login</div>
+                    <div class="floating-chip chip-2" id="chip2">Exposed /.env file</div>
+                    <div class="floating-chip chip-3" id="chip3">OWASP A03:2021</div>
+                    <div class="telemetry-console" id="telemetryCard">
+                        <div class="console-bar">
+                            <span class="mono">http://127.0.0.1:8080</span>
+                            <span class="caption">Testbed 1, all scanners</span>
                         </div>
-                        <div class="progress-bar-bg">
-                            <div class="progress-bar-fill" id="discoveryFill"></div>
-                        </div>
-                        <div class="discovery-stats-row">
-                            <span><strong id="statEndpoints">143</strong> Endpoints</span>
-                            <span><strong>12</strong> Services</span>
-                            <span><strong>67</strong> API Routes</span>
-                            <span><strong>9</strong> Tech Stacks</span>
+                        <div class="console-body">
+                            <div>
+                                <p class="console-title">Crawl</p>
+                                <div class="console-counts"><span><strong>17</strong> endpoints</span><span><strong>1</strong> form</span></div>
+                            </div>
+                            <div>
+                                <p class="console-title">Scanners</p>
+                                <div class="scanner-grid">
+                                    <div>SQL injection <span class="sev sev-critical">4</span></div>
+                                    <div>Command injection <span class="sev sev-critical">1</span></div>
+                                    <div>Cross-site scripting <span class="sev sev-high">6</span></div>
+                                    <div>Template injection <span class="sev sev-high">2</span></div>
+                                    <div>Path traversal <span class="sev sev-high">1</span></div>
+                                    <div>Request forgery <span class="sev sev-high">1</span></div>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="console-title">After merging duplicates</p>
+                                <div class="console-merge"><span><strong>35</strong> raw</span><span><strong>28</strong> findings</span><span class="sev sev-critical">4 critical</span><span class="sev sev-high">10 high</span></div>
+                            </div>
+                            <div class="console-stream" id="telemetryStream" aria-hidden="true"></div>
                         </div>
                     </div>
-
-                    <!-- Live Scanner Dispatch Grid -->
-                    <div>
-                        <div class="telemetry-section-title">02. Concurrent Scanner Execution</div>
-                        <div class="scanner-nodes-grid" id="scannerNodesGrid">
-                            <div class="scanner-node-item" id="node-nmap">
-                                <span class="scanner-tag">[NMAP]</span>
-                                <span class="scanner-res">✓ 12 open ports</span>
-                            </div>
-                            <div class="scanner-node-item" id="node-nikto">
-                                <span class="scanner-tag">[NIKTO]</span>
-                                <span class="scanner-res alert">⚠ 18 misconfigs</span>
-                            </div>
-                            <div class="scanner-node-item" id="node-sqli">
-                                <span class="scanner-tag">[SQLI_PROBE]</span>
-                                <span class="scanner-res alert">🚨 2 injections</span>
-                            </div>
-                            <div class="scanner-node-item" id="node-jwt">
-                                <span class="scanner-tag">[JWT_VALIDATOR]</span>
-                                <span class="scanner-res alert">🚨 1 alg:none</span>
-                            </div>
-                            <div class="scanner-node-item" id="node-xss">
-                                <span class="scanner-tag">[XSS_SCANNER]</span>
-                                <span class="scanner-res alert">⚠ 7 reflected</span>
-                            </div>
-                            <div class="scanner-node-item" id="node-dirbrute">
-                                <span class="scanner-tag">[DIRBRUTE]</span>
-                                <span class="scanner-res alert">⚠ 4 exposed</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Correlation & CI/CD Gate -->
-                    <div>
-                        <div class="telemetry-section-title">03. Intelligence Correlation & CI/CD Gating</div>
-                        <div class="corr-gate-row">
-                            <div class="flow-math">
-                                <span class="num-raw" id="numRaw">76 Raw</span>
-                                <span>➔</span>
-                                <span class="num-corr" id="numCorr">47 Correlated</span>
-                                <span>➔</span>
-                                <span class="num-conf" id="numConf">11 Criticals</span>
-                            </div>
-                            <div class="gate-status-box">
-                                <span style="font-size: 0.72rem; color: var(--fg-secondary);">CI/CD:</span>
-                                <span class="gate-fail-pill" id="gatePill">● GATE FAILED (Exit 1)</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Real-time Console Log -->
-                    <div class="console-stream" id="telemetryStream">
-                        <!-- Streamed via JS -->
-                    </div>
                 </div>
+                <p class="caption">Recorded from a real scan of Testbed 1, the practice app that comes with the project</p>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- ── Differentiator: SAST vs AutoSecAudit Dynamic ──── -->
-    <section class="section reveal-section" id="why-autosec">
-        <div class="section-header">
-            <span class="section-tag">Empirical Proof vs. Static Guessing</span>
-            <h2 class="section-title">Why Static Code Review & AI LLMs Fall Short</h2>
-            <p class="section-desc">
-                Static tools guess potential vulnerabilities by scanning source code text. AutoSecAudit actively probes the live application environment to confirm exploitable flaws with real HTTP evidence.
-            </p>
+        <div class="wrap">
+            <dl class="evidence" id="metrics">
+                <div><dt>Scanners</dt><dd>{{ scanner_count }}</dd></div>
+                <div><dt>Known flaws found</dt><dd>25 of 25</dd></div>
+                <div><dt>False alarms</dt><dd>0</dd></div>
+                <div><dt>Longest benchmark scan</dt><dd>63 s</dd></div>
+                <p class="caption">Measured on the two bundled testbeds on 15 October 2026. Both were written for this project, so expect different results on other apps.</p>
+            </dl>
         </div>
 
-        <div class="flow-compare-grid">
-            <!-- Left: SAST / LLM -->
-            <div class="flow-panel sast" id="panelSast">
-                <div class="flow-header">
-                    <div>
-                        <span style="color: #f43f5e; font-size: 0.72rem; font-family: var(--font-mono); font-weight: 800;">STATIC ANALYSIS (SAST / LLM)</span>
-                        <h3 style="margin-top: 2px;">Theoretical Text Review</h3>
-                    </div>
-                    <span style="font-size: 1.3rem;">⚠️</span>
+        <section class="wrap section reveal-section" id="why-autosec">
+            <div class="section-head">
+                <h2>Reading code finds suspects. Running it finds proof.</h2>
+                <p>Code review and AI assistants work from the source. They cannot see how the running app answers, which is where many flaws show up.</p>
+            </div>
+            <div class="flow-compare-grid">
+                <div class="card card-pad">
+                    <h3>Reading the source</h3>
+                    <ol class="flow-steps">
+                        <li class="flow-step-node"><span>Read the repository</span><span>Text only</span></li>
+                        <li class="flow-step-node"><span>Match risky patterns</span><span>No requests sent</span></li>
+                        <li class="flow-step-node"><span>Flag a possible flaw</span><span>Not confirmed</span></li>
+                        <li class="flow-step-node"><span>Someone checks it by hand</span><span>Slow, easy to skip</span></li>
+                    </ol>
                 </div>
-                <div class="flow-steps-v">
-                    <div class="flow-step-node"><span>01. Source Code Repository</span> <span>(Text Only)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node"><span>02. Pattern / Regex Detection</span> <span>(AST Guess)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node"><span>03. Potential Vulnerability Flagged</span> <span>(Unverified)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node node-crit"><span>04. Unknown Runtime Behavior</span> <span>(Blind to Ports/Auth)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node node-crit"><span>05. Alert Noise & False Positives</span> <span>(Dev Fatigue)</span></div>
+                <div class="card card-pad">
+                    <h3>Testing the running app</h3>
+                    <ol class="flow-steps">
+                        <li class="flow-step-node"><span>Open the app and follow its links and forms</span><span>What users can reach</span></li>
+                        <li class="flow-step-node"><span>Send a crafted request</span><span>A harmless test payload</span></li>
+                        <li class="flow-step-node"><span>Compare the answer with a normal one</span><span>Content, status and timing</span></li>
+                        <li class="flow-step-node"><span>Report the flaw with its evidence</span><span>Repeat it yourself</span></li>
+                    </ol>
                 </div>
             </div>
+        </section>
 
-            <!-- Right: AutoSecAudit DAST -->
-            <div class="flow-panel dast" id="panelDast">
-                <div class="flow-header">
-                    <div>
-                        <span style="color: #10b981; font-size: 0.72rem; font-family: var(--font-mono); font-weight: 800;">AUTOSECAUDIT DYNAMIC ORCHESTRATION</span>
-                        <h3 style="margin-top: 2px;">Runtime Exploit Verification</h3>
-                    </div>
-                    <span style="font-size: 1.3rem;">🛡️</span>
+        <section class="wrap section reveal-section" id="pipeline">
+            <div class="section-head">
+                <h2>How a scan works</h2>
+                <p>Four steps, from finding the pages to a report you can act on.</p>
+            </div>
+            <div class="card pipeline-track">
+                <div class="pipeline-card">
+                    <span class="pipeline-num">1</span>
+                    <h3>Crawl</h3>
+                    <p>Follows links, forms and scripts. Give it an OpenAPI file and it adds every endpoint in there.</p>
+                    <div class="pipeline-meta">Testbed 1: 17 endpoints</div>
                 </div>
-                <div class="flow-steps-v">
-                    <div class="flow-step-node"><span>01. Live Running Application & Container</span> <span>(Network Target)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node"><span>02. Real Crafted Exploit Request</span> <span>(Payload Delivery)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node"><span>03. Real HTTP Server Response & Timing</span> <span>(Direct Evidence)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node node-ok"><span>04. Compound-Key Finding Deduplication</span> <span>(-38.2% Noise)</span></div>
-                    <div class="flow-step-arrow">↓</div>
-                    <div class="flow-step-node node-ok"><span>05. Confirmed Finding + Gated CI/CD Exit</span> <span>(0 Hallucinations)</span></div>
+                <div class="pipeline-card">
+                    <span class="pipeline-num">2</span>
+                    <h3>Test</h3>
+                    <p>{{ scanner_count }} scanners work side by side: injection, access control, tokens, headers, open ports and more.</p>
+                    <div class="pipeline-meta">Testbed 1: 35 raw findings</div>
+                </div>
+                <div class="pipeline-card">
+                    <span class="pipeline-num">3</span>
+                    <h3>Explain</h3>
+                    <p>Merges duplicates, adds OWASP, CWE and PCI DSS references, and writes the fix in plain language.</p>
+                    <div class="pipeline-meta">Testbed 1: 28 after merging</div>
+                </div>
+                <div class="pipeline-card">
+                    <span class="pipeline-num">4</span>
+                    <h3>Compare</h3>
+                    <p>Shows what is new, fixed and unchanged since an earlier scan, and can stop a CI build.</p>
+                    <div class="pipeline-meta mono">--fail-on high</div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- ── 4-Stage Security Engine Pipeline ──────────────── -->
-    <section class="section reveal-section pipeline-section" id="pipeline">
-        <div class="section-header">
-            <span class="section-tag">Architecture Execution</span>
-            <h2 class="section-title">The 4-Stage Security Engine</h2>
-            <p class="section-desc">
-                An end-to-end autonomous audit pipeline: from attack surface mapping to set-theoretic build regression gating.
-            </p>
-        </div>
-
-        <div class="pipeline-track">
-            <!-- Stage 1 -->
-            <div class="pipeline-card" id="pipeCard1">
-                <div>
-                    <div class="pipeline-num">STAGE 01</div>
-                    <h4>Surface Discovery</h4>
-                    <p>Breadth-first crawler explores DOM links and form parameters while the OpenAPI 3.0 parser ingests routes, headers, and schemas.</p>
-                </div>
-                <div class="pipeline-meta">
-                    143 Endpoints • 67 API Routes • 12 Services
-                </div>
+        <section class="wrap section reveal-section" id="threat-graph">
+            <div class="section-head">
+                <h2>Flaws work together</h2>
+                <p>Two findings from Testbed 1. Together they let an attacker take over a signed-in session. Fix either one and this path is closed.</p>
             </div>
-
-            <!-- Stage 2 -->
-            <div class="pipeline-card" id="pipeCard2">
-                <div>
-                    <div class="pipeline-num">STAGE 02</div>
-                    <h4>Concurrent Scanners</h4>
-                    <p>Bounded ThreadPool ($k=8$) launches 14 specialized scanner plugins (Nmap, Nikto, SQLMap, Nuclei, JWT, XSS, SSRF) in parallel.</p>
-                </div>
-                <div class="pipeline-meta">
-                    14 Scanners • 64.8s Scan Time (2.84x Speedup)
-                </div>
+            <div class="card card-pad attack-graph-card">
+                <ol class="attack-path">
+                    <li class="graph-node"><h3>A crafted link</h3><p>The victim opens <code>/search?q=</code> with a script in it</p></li>
+                    <li class="graph-node"><h3>Reflected XSS</h3><p>The page runs the script as its own</p><span class="sev sev-high">High</span></li>
+                    <li class="graph-node"><h3>Readable cookie</h3><p><code>session_id</code> is set without HttpOnly</p><span class="sev sev-medium">Medium</span></li>
+                    <li class="graph-node"><h3>Session taken over</h3><p>The script sends the cookie to the attacker</p></li>
+                </ol>
             </div>
+        </section>
 
-            <!-- Stage 3 -->
-            <div class="pipeline-card" id="pipeCard3">
-                <div>
-                    <div class="pipeline-num">STAGE 03</div>
-                    <h4>Intelligence & Correlation</h4>
-                    <p>Compound-key deduplication merges overlapping alerts, enriched with NIST NVD CVSS scores, CWE types, and PCI-DSS tags.</p>
-                </div>
-                <div class="pipeline-meta">
-                    76 Alerts ➔ 47 Issues (-38.2% Redundant Noise)
-                </div>
+        <section class="wrap section reveal-section" id="findings">
+            <div class="section-head">
+                <h2>What a finding looks like</h2>
+                <p>Four of the 28 from the same scan, with the evidence the report shows.</p>
             </div>
-
-            <!-- Stage 4 -->
-            <div class="pipeline-card" id="pipeCard4">
-                <div>
-                    <div class="pipeline-num">STAGE 04</div>
-                    <h4>CI/CD Delta Diffing</h4>
-                    <p>Computes mathematical diffs ($\Delta_{\text{NEW}}, \Delta_{\text{FIXED}}$) against baseline builds, enforcing hard exit-code gates.</p>
-                </div>
-                <div class="pipeline-meta">
-                    3 New Regressions • Exit Status 1 (Build Blocked)
-                </div>
+            <div class="card table-wrap findings-table-wrap">
+                <table class="table">
+                    <thead><tr><th>Severity</th><th>Finding</th><th>Evidence</th><th>Confidence</th></tr></thead>
+                    <tbody>
+                        <tr><td><span class="sev sev-critical">Critical</span></td><td>SQL injection, login bypass<br><code>POST /login</code></td><td><code>' OR 1=1--</code> signed in and redirected to <code>/dashboard</code></td><td>High</td></tr>
+                        <tr><td><span class="sev sev-critical">Critical</span></td><td>OS command injection<br><code>POST /api/exec</code></td><td>The server printed <code>AUTOSEC_RCE_TEST</code></td><td>High</td></tr>
+                        <tr><td><span class="sev sev-high">High</span></td><td>Other users' data exposed<br><code>GET /api/users/2</code></td><td>HTTP 200 with another user's balance and email</td><td>High</td></tr>
+                        <tr><td><span class="sev sev-high">High</span></td><td>Exposed admin panel<br><code>/admin</code></td><td>HTTP 200 without signing in</td><td>High</td></tr>
+                    </tbody>
+                </table>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- ── Live Attack Path / Threat Graph Section ───────── -->
-    <section class="section reveal-section" id="threat-graph">
-        <div class="section-header">
-            <span class="section-tag">Attack Surface Graph</span>
-            <h2 class="section-title">Visual Attack Path & Exploit Chain</h2>
-            <p class="section-desc">
-                How AutoSecAudit maps network boundaries, discovers API vulnerabilities, and traces execution paths to root assets.
-            </p>
-        </div>
-
-        <div class="attack-graph-card" id="attackGraphCard">
-            <div style="font-size: 0.75rem; color: var(--fg-muted); margin-bottom: 1rem; display: flex; justify-content: space-between;">
-                <span>EXPLOIT PATH TRACE: CVE-2021-99999 [JWT_ALG_NONE]</span>
-                <span style="color: #ef4444; font-weight: 700;">CONFIRMED ATTACK VECTOR</span>
+        <section class="wrap reveal-section" id="sec-audit">
+            <div class="card action-box">
+                <h2>Scan an app</h2>
+                <p class="lede">Local and private addresses only. Try it on a testbed first: open <code>launch\3_testbed_1.bat</code>.</p>
+                <form class="action-form" action="/scanner" method="GET">
+                    <label for="quickScanInput" class="visually-hidden">Target address</label>
+                    <input type="text" id="quickScanInput" name="target" class="input" value="http://127.0.0.1:8080" required autocomplete="off" spellcheck="false">
+                    <button type="submit" class="btn btn-primary btn-large">Set up the scan</button>
+                </form>
             </div>
-
-            <div class="graph-flow-horizontal">
-                <div class="graph-node">
-                    <div class="node-type">Entrypoint</div>
-                    <div class="node-name">Internet (WAN)</div>
-                </div>
-                <div class="graph-arrow">➔</div>
-                <div class="graph-node">
-                    <div class="node-type">Edge Gateway</div>
-                    <div class="node-name">Nginx :80/443</div>
-                </div>
-                <div class="graph-arrow">➔</div>
-                <div class="graph-node vulnerable">
-                    <div class="node-type" style="color: #ef4444;">Vulnerable Endpoint</div>
-                    <div class="node-name">/rest/user/login</div>
-                </div>
-                <div class="graph-arrow">➔</div>
-                <div class="graph-node vulnerable">
-                    <div class="node-type" style="color: #ef4444;">Auth Flaw</div>
-                    <div class="node-name">JWT alg:none</div>
-                </div>
-                <div class="graph-arrow">➔</div>
-                <div class="graph-node">
-                    <div class="node-type">Privilege Esc</div>
-                    <div class="node-name">Admin Session</div>
-                </div>
-                <div class="graph-arrow">➔</div>
-                <div class="graph-node">
-                    <div class="node-type">Data Store</div>
-                    <div class="node-name">Postgres DB</div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- ── Confirmed Security Findings ───────────────────── -->
-    <section class="section reveal-section" id="findings">
-        <div class="section-header">
-            <span class="section-tag">Audit Findings Feed</span>
-            <h2 class="section-title">Verified Security Finding Records</h2>
-            <p class="section-desc">
-                Every issue contains exact HTTP evidence, scanner provenance, and compliance taxonomy mapping.
-            </p>
-        </div>
-
-        <div class="findings-table-wrap">
-            <div class="findings-row-head">
-                <span>SEVERITY</span>
-                <span>VULNERABILITY & ENDPOINT</span>
-                <span>EVIDENCE / PROOF</span>
-                <span>SCANNER</span>
-                <span>STATUS</span>
-            </div>
-
-            <div class="findings-row">
-                <span><span class="sev-pill sev-crit">CRITICAL</span></span>
-                <div>
-                    <div class="finding-title-text" style="font-weight: 700;">SQL Injection (Union-Based)</div>
-                    <div style="font-size: 0.72rem; color: #38bdf8;">GET /rest/products/search?q=</div>
-                </div>
-                <span style="color: var(--fg-secondary);">Payload: <code>' UNION SELECT sqlite_version()...</code> (HTTP 200)</span>
-                <span style="color: #93c5fd;">SQLiScanner</span>
-                <span style="color: #10b981; font-weight: 700;">CONFIRMED</span>
-            </div>
-
-            <div class="findings-row">
-                <span><span class="sev-pill sev-crit">CRITICAL</span></span>
-                <div>
-                    <div class="finding-title-text" style="font-weight: 700;">JWT Unsigned Token Bypass</div>
-                    <div style="font-size: 0.72rem; color: #38bdf8;">POST /rest/user/login</div>
-                </div>
-                <span style="color: var(--fg-secondary);">Payload: <code>{"alg":"none"}</code> granted admin role</span>
-                <span style="color: #93c5fd;">JWTScanner</span>
-                <span style="color: #10b981; font-weight: 700;">CONFIRMED</span>
-            </div>
-
-            <div class="findings-row">
-                <span><span class="sev-pill sev-high">HIGH</span></span>
-                <div>
-                    <div class="finding-title-text" style="font-weight: 700;">Exposed Administrator Portal</div>
-                    <div style="font-size: 0.72rem; color: #38bdf8;">GET /admin</div>
-                </div>
-                <span style="color: var(--fg-secondary);">Unauthenticated admin dashboard accessible</span>
-                <span style="color: #93c5fd;">DirBrute</span>
-                <span style="color: #10b981; font-weight: 700;">CONFIRMED</span>
-            </div>
-
-            <div class="findings-row">
-                <span><span class="sev-pill sev-high">HIGH</span></span>
-                <div>
-                    <div class="finding-title-text" style="font-weight: 700;">Open Daemon Port Exposed</div>
-                    <div style="font-size: 0.72rem; color: #38bdf8;">TCP Port 3000 (Node.js Express)</div>
-                </div>
-                <span style="color: var(--fg-secondary);">Direct access bypassing external reverse-proxy</span>
-                <span style="color: #93c5fd;">NmapPlugin</span>
-                <span style="color: #10b981; font-weight: 700;">CONFIRMED</span>
-            </div>
-        </div>
-    </section>
-
-    <!-- ── Launch Scan Action CTA ────────────────────────── -->
-    <section class="section reveal-section" id="sec-audit">
-        <div class="action-box">
-            <h2>Run Your First Security Audit</h2>
-            <p style="color: var(--fg-secondary); max-width: 600px; margin: 0 auto; font-size: 1rem;">
-                Enter a target URL to trigger surface discovery, 14 parallel plugins, and automated compliance mapping.
-            </p>
-            <form class="action-form" id="quickScanForm" onsubmit="handleQuickScan(event)">
-                <label for="quickScanInput" class="visually-hidden">Target URL</label>
-                <input type="text" id="quickScanInput" name="target" class="action-input" placeholder="TARGET: http://localhost:3000" value="http://localhost:3000" aria-label="Target URL" required>
-                <button type="submit" class="btn btn-primary" style="padding: 0 1.6rem;">Launch Scan</button>
-            </form>
-        </div>
-    </section>
+        </section>
     </main>
 
-    <!-- ── High-Contrast Centered Auth Modal ──────────────── -->
-    <div class="modal-overlay" id="authModal" onclick="handleOverlayClick(event)">
-        <div class="auth-card" onclick="event.stopPropagation()">
-            <button class="modal-close" onclick="closeAuthModal()" title="Close">&times;</button>
-            
-            <div class="auth-tabs">
-                <div class="auth-tab active" id="tabLoginBtn" onclick="switchAuthTab('login')">Sign In</div>
-                <div class="auth-tab" id="tabRegisterBtn" onclick="switchAuthTab('register')">Create Account</div>
-            </div>
+    <footer class="wrap foot">
+        <span>AutoSecAudit</span>
+        <span>Only scan apps you own or have permission to test</span>
+    </footer>
 
-            <div id="authAlert" class="auth-alert"></div>
-
-            <!-- Login Form -->
-            <form id="loginForm" onsubmit="handleAuthSubmit(event, 'login')">
-                <div class="form-group">
-                    <label class="form-label" for="loginIdentifier">Username or Email</label>
-                    <input type="text" id="loginIdentifier" class="form-control" placeholder="admin or dev@example.com" aria-label="Username or Email" required autocomplete="username">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="loginPassword">Password</label>
-                    <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" aria-label="Password" required autocomplete="current-password">
-                </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.75rem; padding: 0.75rem;">Sign In</button>
-            </form>
-
-            <!-- Register Form -->
-            <form id="registerForm" style="display: none;" onsubmit="handleAuthSubmit(event, 'register')">
-                <div class="form-group">
-                    <label class="form-label" for="regFullName">Full Name</label>
-                    <input type="text" id="regFullName" class="form-control" placeholder="Alex Developer" aria-label="Full Name">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="regUsername">Username</label>
-                    <input type="text" id="regUsername" class="form-control" placeholder="alex_sec" aria-label="Username" required autocomplete="username">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="regEmail">Work Email</label>
-                    <input type="email" id="regEmail" class="form-control" placeholder="alex@company.com" aria-label="Work Email" required autocomplete="email">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="regPassword">Password (min. 6 characters)</label>
-                    <input type="password" id="regPassword" class="form-control" placeholder="••••••••" aria-label="Password" required autocomplete="new-password">
-                </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.75rem; padding: 0.75rem;">Create Account</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- ── JavaScript Engine, Throttled 3D Parallax & UI ──── -->
+    <script>{{ inline_static('js/theme.js') }}</script>
     <script>
-        const IS_LOGGED_IN = {% if user %}true{% else %}false{% endif %};
-
-        // 1. Dark/Light Theme Switcher
-        function toggleTheme() {
-            const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
-            const newTheme = currentTheme === "dark" ? "light" : "dark";
-            document.documentElement.setAttribute("data-theme", newTheme);
-            localStorage.setItem("autosec-theme", newTheme);
-            updateThemeIcon(newTheme);
-        }
-
-        function updateThemeIcon(theme) {
-            const icon = document.getElementById("themeIcon");
-            if (!icon) return;
-            if (theme === "light") {
-                icon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
-            } else {
-                icon.innerHTML = `
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                `;
-            }
-        }
-
-        (function() {
-            const savedTheme = localStorage.getItem("autosec-theme") || "dark";
-            document.documentElement.setAttribute("data-theme", savedTheme);
-            updateThemeIcon(savedTheme);
-        })();
-
-        // 2. High-Performance Throttled 3D Parallax Tilt
-        const heroConsole = document.getElementById("telemetryCard");
-        const heroWrapper = document.getElementById("heroConsoleWrapper");
-        const chip1 = document.getElementById("chip1");
-        const chip2 = document.getElementById("chip2");
-        const chip3 = document.getElementById("chip3");
-
-        let ticking = false;
-        if (window.innerWidth > 992 && heroWrapper && heroConsole) {
-            heroWrapper.addEventListener("mousemove", (e) => {
-                if (!ticking) {
-                    window.requestAnimationFrame(() => {
-                        const rect = heroWrapper.getBoundingClientRect();
-                        const deltaX = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
-                        const deltaY = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
-
-                        const rotY = deltaX * 10;
-                        const rotX = -deltaY * 10;
-
-                        heroConsole.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(1.02, 1.02, 1.02)`;
-                        if (chip1) chip1.style.transform = `translate3d(${deltaX * 18}px, ${deltaY * 18}px, 0)`;
-                        if (chip2) chip2.style.transform = `translate3d(${-deltaX * 16}px, ${-deltaY * 16}px, 0)`;
-                        if (chip3) chip3.style.transform = `translate3d(${deltaX * 14}px, ${-deltaY * 14}px, 0)`;
-                        ticking = false;
-                    });
-                    ticking = true;
-                }
-            });
-
-            heroWrapper.addEventListener("mouseleave", () => {
-                heroConsole.style.transform = "rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)";
-                if (chip1) chip1.style.transform = "translate3d(0, 0, 0)";
-                if (chip2) chip2.style.transform = "translate3d(0, 0, 0)";
-                if (chip3) chip3.style.transform = "translate3d(0, 0, 0)";
-            });
-        }
-
-        // 3. Viewport Intersection Observer for Rail Tracker & Section Reveals
-        const sections = document.querySelectorAll(".reveal-section");
-        const railMap = {
-            "sec-hero": "rail-hero",
-            "why-autosec": "rail-sast",
-            "pipeline": "rail-pipeline",
-            "threat-graph": "rail-threat",
-            "findings": "rail-findings",
-            "sec-audit": "rail-audit"
-        };
-
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add("is-visible");
-                    const secId = entry.target.id;
-                    const railId = railMap[secId];
-                    if (railId) {
-                        document.querySelectorAll(".rail-step").forEach(r => r.classList.remove("active"));
-                        const activeRail = document.getElementById(railId);
-                        if (activeRail) activeRail.classList.add("active");
-                    }
-                }
-            });
-        }, { threshold: 0.15 });
-
-        sections.forEach(s => observer.observe(s));
-
-        // 4. High-Contrast Centered Auth Modal Controls
-        function requireAuthPrompt(msg) {
-            openAuthModal('login', msg);
-        }
-
-        function handleQuickScan(e) {
-            e.preventDefault();
-            const targetVal = document.getElementById("quickScanInput").value.trim();
-            if (!targetVal) return;
-
-            if (IS_LOGGED_IN) {
-                window.location.href = `/dashboard?target=${encodeURIComponent(targetVal)}`;
-            } else {
-                sessionStorage.setItem("pending_scan_target", targetVal);
-                openAuthModal('login', `Please sign in or create an account to start scanning ${targetVal}.`);
-            }
-        }
-
-        function openAuthModal(tab, customMessage) {
-            const modal = document.getElementById("authModal");
-            if (!modal) return;
-            modal.classList.add("active");
-            switchAuthTab(tab || 'login');
-            const alertBox = document.getElementById("authAlert");
-            if (customMessage && alertBox) {
-                alertBox.className = "auth-alert info";
-                alertBox.textContent = customMessage;
-                alertBox.style.display = "block";
-            }
-        }
-
-        function closeAuthModal() {
-            const modal = document.getElementById("authModal");
-            if (modal) modal.classList.remove("active");
-            const alertBox = document.getElementById("authAlert");
-            if (alertBox) {
-                alertBox.className = "auth-alert";
-                alertBox.style.display = "none";
-            }
-        }
-
-        function handleOverlayClick(e) {
-            if (e.target.id === "authModal") {
-                closeAuthModal();
-            }
-        }
-
-        function switchAuthTab(tab) {
-            const loginForm = document.getElementById("loginForm");
-            const registerForm = document.getElementById("registerForm");
-            const tabLoginBtn = document.getElementById("tabLoginBtn");
-            const tabRegisterBtn = document.getElementById("tabRegisterBtn");
-            const alertBox = document.getElementById("authAlert");
-
-            if (tab === "login") {
-                if (loginForm) loginForm.style.display = "block";
-                if (registerForm) registerForm.style.display = "none";
-                if (tabLoginBtn) tabLoginBtn.classList.add("active");
-                if (tabRegisterBtn) tabRegisterBtn.classList.remove("active");
-            } else {
-                if (loginForm) loginForm.style.display = "none";
-                if (registerForm) registerForm.style.display = "block";
-                if (tabLoginBtn) tabLoginBtn.classList.remove("active");
-                if (tabRegisterBtn) tabRegisterBtn.classList.add("active");
-            }
-        }
-
-        async function handleAuthSubmit(e, action) {
-            e.preventDefault();
-            const alertBox = document.getElementById("authAlert");
-            if (alertBox) alertBox.className = "auth-alert";
-
-            let payload = {};
-            let endpoint = action === "login" ? "/login" : "/register";
-
-            if (action === "login") {
-                payload = {
-                    identifier: document.getElementById("loginIdentifier").value,
-                    password: document.getElementById("loginPassword").value
-                };
-            } else {
-                payload = {
-                    full_name: document.getElementById("regFullName").value,
-                    username: document.getElementById("regUsername").value,
-                    email: document.getElementById("regEmail").value,
-                    password: document.getElementById("regPassword").value
-                };
-            }
-
-            const pendingTarget = sessionStorage.getItem("pending_scan_target");
-            if (pendingTarget) {
-                payload.next = `/dashboard?target=${encodeURIComponent(pendingTarget)}`;
-            }
-
-            try {
-                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                const res = await fetch(endpoint, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-CSRFToken": csrfToken
-                    },
-                    body: JSON.stringify(payload)
+        /* The scan card tilts towards the cursor */
+        (function () {
+            var wrapper = document.getElementById('heroConsoleWrapper'), card = document.getElementById('telemetryCard');
+            var chips = [['chip1', 18, 6], ['chip2', -16, -6], ['chip3', 14, -6]].map(function (c) { return { el: document.getElementById(c[0]), x: c[1], y: c[2] }; });
+            var waiting = false;
+            if (window.innerWidth <= 1080 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            wrapper.addEventListener('mousemove', function (e) {
+                if (waiting) return;
+                waiting = true;
+                requestAnimationFrame(function () {
+                    var box = wrapper.getBoundingClientRect();
+                    var dx = (e.clientX - box.left) / box.width * 2 - 1, dy = (e.clientY - box.top) / box.height * 2 - 1;
+                    card.style.transform = 'rotateX(' + (-dy * 10).toFixed(2) + 'deg) rotateY(' + (dx * 10).toFixed(2) + 'deg) scale(1.02)';
+                    chips.forEach(function (c) { c.el.style.transform = 'translate(' + dx * c.x + 'px, ' + dy * c.y + 'px)'; });
+                    waiting = false;
                 });
-                const data = await res.json();
+            });
+            wrapper.addEventListener('mouseleave', function () {
+                card.style.transform = '';
+                chips.forEach(function (c) { c.el.style.transform = ''; });
+            });
+        }());
 
-                if (res.ok && data.success) {
-                    if (alertBox) {
-                        alertBox.className = "auth-alert success";
-                        alertBox.textContent = data.message || "Success! Redirecting...";
-                        alertBox.style.display = "block";
-                    }
-                    setTimeout(() => {
-                        const redirectUrl = data.redirect || (pendingTarget ? `/dashboard?target=${encodeURIComponent(pendingTarget)}` : "/dashboard");
-                        sessionStorage.removeItem("pending_scan_target");
-                        window.location.href = redirectUrl;
-                    }, 600);
-                } else {
-                    if (alertBox) {
-                        alertBox.className = "auth-alert error";
-                        alertBox.textContent = data.message || "Authentication error occurred.";
-                        alertBox.style.display = "block";
-                    }
-                }
-            } catch (err) {
-                if (alertBox) {
-                    alertBox.className = "auth-alert error";
-                    alertBox.textContent = "Network error. Please try again.";
-                    alertBox.style.display = "block";
-                }
-            }
-        }
-
-        // 5. Live Telemetry Console Stream
-        const liveLogs = [
-            "[DISPATCH] Initializing 14 scanner plugins in ThreadPool (k=8)...",
-            "[CRAWLER] Discovered 143 endpoints across 8 pages and OpenAPI schema",
-            "[NMAP] Host 127.0.0.1: TCP 3000 (Node.js), TCP 80 (Nginx) detected",
-            "[SQLMAP] Testing /rest/products/search?q= ➔ UNION exploit CONFIRMED",
-            "[JWT] Testing /rest/user/login ➔ alg:none bypass CONFIRMED",
-            "[INTELLIGENCE] Merged 76 raw alerts into 47 unique findings (-38.2% noise)",
-            "[DELTA DIFF] Compared Build v1.1 against Baseline: 3 NEW, 10 FIXED",
-            "[GATE] Found Critical findings exceeding threshold 'High' ➔ EXIT 1"
+        /* Lines from the recorded scan */
+        var SCAN_LINES = [
+            'Found 17 endpoints and 1 form',
+            'BOLAIdor finished, 2 findings (1 of 20)',
+            'CommandInjection finished, 1 finding (4 of 20)',
+            'Misconfig finished, 9 findings (10 of 20)',
+            'XSS finished, 6 findings (17 of 20)',
+            'SQLi finished, 4 findings (18 of 20)',
+            'Scan complete, 28 findings, 4 critical'
         ];
-
-        function replayLiveTelemetry() {
-            const container = document.getElementById("telemetryStream");
-            if (!container) return;
-            container.innerHTML = "";
-            let idx = 0;
-
-            function appendLog() {
-                if (idx >= liveLogs.length) return;
-                const div = document.createElement("div");
-                div.style.marginBottom = "3px";
-                div.textContent = liveLogs[idx];
-                if (liveLogs[idx].includes("CONFIRMED") || liveLogs[idx].includes("EXIT 1")) {
-                    div.className = "log-alert";
-                } else if (liveLogs[idx].includes("Merged") || liveLogs[idx].includes("Discovered")) {
-                    div.className = "log-success";
-                }
-                container.appendChild(div);
-                container.scrollTop = container.scrollHeight;
-                idx++;
-                setTimeout(appendLog, 220);
-            }
-            appendLog();
+        var replayTimer;
+        function replayScan() {
+            var stream = document.getElementById('telemetryStream'), next = 0;
+            clearInterval(replayTimer);
+            stream.textContent = '';
+            replayTimer = setInterval(function () {
+                if (next === SCAN_LINES.length) return clearInterval(replayTimer);
+                var line = document.createElement('div');
+                line.textContent = SCAN_LINES[next];
+                if (/critical/.test(SCAN_LINES[next])) line.className = 'hit';
+                stream.appendChild(line);
+                stream.scrollTop = stream.scrollHeight;
+                next += 1;
+            }, 320);
         }
+        replayScan();
 
-        window.addEventListener("DOMContentLoaded", () => {
-            replayLiveTelemetry();
-        });
+        (function () {
+            var sections = document.querySelectorAll('.reveal-section');
+            var observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
+                });
+            }, { threshold: 0.08 });
+            sections.forEach(function (section) { observer.observe(section); });
+        }());
     </script>
 </body>
 </html>

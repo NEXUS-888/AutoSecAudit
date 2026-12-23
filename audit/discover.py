@@ -27,7 +27,7 @@ ACCEPTED = ROOT / "audit" / "baselines" / "accepted.json"
 BACKLOG = ROOT / "audit" / "BACKLOG.md"
 
 RUFF_RULES = "F821,F811,F823,F601,F632,F402,B006,B015,B018,PLE"
-RUFF_EXCLUDE = ".venv,paper,Presentation,audit,build_ijarcce_doc.py,build_ijarcce_publication_suite.py,benchmark/results"
+RUFF_EXCLUDE = ".venv,academic,audit,benchmark/results"
 BANDIT_TARGETS = ["core", "plugins", "intelligence", "reports", "ui", "testbed", "main.py", "mcp_server.py", "config.py"]
 
 

@@ -10,6 +10,7 @@ import logging
 import re
 from typing import Optional, List
 from core.models import Finding
+from intelligence.explanations import explain
 from intelligence.taxonomy import get_taxonomy, infer_taxonomy_from_text
 
 logger = logging.getLogger(__name__)
@@ -364,12 +365,17 @@ def get_remediation(finding: Finding) -> Optional[str]:
     Look up remediation advice for a finding.
 
     Priority:
+    0. The fix for this exact flaw, when intelligence/explanations.py has one
     1. Tool-specific + remediation_key (e.g. sqli_scanner:sqli) or sub-type refinement
     2. Taxonomy remediation_key database lookup (REMEDIATION_KEY_DATABASE)
     3. Taxonomy OWASP mapping from vuln_type
     4. Explicit OWASP tag on finding
     5. Taxonomy text inference
     """
+    entry, exact = explain(finding.vuln_type, finding.title or "", finding.description or "")
+    if exact or finding.vuln_type == "port_scan":
+        return entry.fix
+
     tax = get_taxonomy(finding.vuln_type) if finding.vuln_type else None
     rem_key = tax.remediation_key if tax else finding.vuln_type
 
@@ -441,7 +447,8 @@ def enrich_with_remediation(findings: List[Finding]) -> List[Finding]:
     """
     enriched_count = 0
     for f in findings:
-        if f.remediation is None:
+        # A single word is a lookup key that a scanner passed on, not advice
+        if not f.remediation or " " not in f.remediation.strip():
             advice = get_remediation(f)
             if advice:
                 f.remediation = advice

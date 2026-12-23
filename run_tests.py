@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Unified Test Runner for AutoSecAudit.
-Runs all test modules (test_*.py) and reports comprehensive pass/fail metrics.
+Runs all test modules (tests/test_*.py) and reports comprehensive pass/fail metrics.
 Exits with status code 0 if all tests pass, or status code 1 if any test fails.
 
 Speed (the suite is dominated by waiting on sockets, not by CPU):
@@ -62,6 +62,16 @@ RUN_ALONE = (
 )
 
 LOOPBACK_PROBE_SECONDS = 0.3
+
+# Test modules live in tests/ and are imported by bare name; the working directory stays the repository
+# root because many tests read files such as README.md relative to it.
+TESTS_DIR = "tests"
+
+
+def _add_import_paths() -> None:
+    for path in (os.path.join(os.getcwd(), TESTS_DIR), os.getcwd()):
+        if path not in sys.path:
+            sys.path.insert(0, path)
 
 
 # ---------------------------------------------------------------------------
@@ -124,8 +134,7 @@ def install_fast_loopback_failure() -> None:
 def _worker_init(base_data_dir: str) -> None:
     os.environ["AUTOSEC_DATA_DIR"] = os.path.join(base_data_dir, f"worker_{os.getpid()}")
     os.makedirs(os.path.join(os.environ["AUTOSEC_DATA_DIR"], "reports"), exist_ok=True)
-    if os.getcwd() not in sys.path:
-        sys.path.insert(0, os.getcwd())
+    _add_import_paths()
     install_fast_loopback_failure()
 
 
@@ -149,7 +158,7 @@ def run_module(module_name: str) -> dict:
 # Orchestration
 # ---------------------------------------------------------------------------
 def discover_modules() -> list:
-    names = sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob("test_*.py"))
+    names = sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(TESTS_DIR, "test_*.py")))
     first = [n for n in SLOW_FIRST if n in names]
     return first + [n for n in names if n not in first]
 
@@ -162,8 +171,9 @@ def default_workers() -> int:
 
 
 def run_serial() -> dict:
+    _add_import_paths()
     loader = unittest.TestLoader()
-    suite = loader.discover(start_dir=".", pattern="test_*.py")
+    suite = loader.discover(start_dir=TESTS_DIR, pattern="test_*.py", top_level_dir=TESTS_DIR)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return {"run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
             "skipped": len(result.skipped), "ok": result.wasSuccessful()}
@@ -249,6 +259,7 @@ def main():
     parser.add_argument("--no-retry", action="store_true",
                         help="do not re-run failed modules alone (a load-sensitive flake then fails the run)")
     args = parser.parse_args()
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
     print("=" * 60)
     print("       AUTOSECAUDIT UNIFIED TEST SUITE RUNNER")

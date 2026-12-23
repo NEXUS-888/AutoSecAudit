@@ -172,10 +172,10 @@ Provides non-technical executive assessments:
 ### 6. 📊 Dual-View Interactive Web Dashboard & Real-Time SSE
 
 The AutoSecAudit Web Dashboard (`http://localhost:5000`) provides:
-- **Real-Time Server-Sent Events (SSE)**: Live 14-stage non-decreasing progress streaming (`/scan/async`, `/scan/progress/<id>`).
+- **Real-Time Server-Sent Events (SSE)**: Live progress that names each scanner as it finishes (`/scan/async`, `/scan/progress/<id>`).
 - **Dual-View Lens**:
-  - `[ 👔 Business / Threat Lens ]`: High-level executive threat matrix, risk grades, and business impact summaries.
-  - `[ 💻 Technical Deep-Dive ]`: Raw scanner traces, request/response headers, CVSS scores, and CVE links.
+  - **Plain language**: High-level executive threat matrix, risk grades, and business impact summaries.
+  - **Technical**: Raw scanner traces, request/response headers, CVSS scores, and CVE links.
 - **Interactive Search & Severity Filtering**: Sticky filter bar with real-time text search, severity badges, and tool filtering.
 - **Finding Detail Modals**: Accessible popups with keyboard navigation (Esc, Prev/Next), remediation tabs, and raw evidence.
 - **Dark & Light Mode**: Persistent theme toggle with seamless CSS variable theming.
@@ -194,7 +194,6 @@ AutoSecAudit includes an official standard **JSON-RPC 2.0 stdio MCP Server** (`m
 | `autosec_get_findings` | Retrieve findings enriched with Plain-English Danger assessments (`business`, `technical`, or `both`). |
 | `autosec_get_fix_recipe` | Fetch drop-in code patches for AI agents to edit source code directly (`nodejs`, `python`, `nginx`, `waf`). |
 | `autosec_verify_fix` | Run targeted re-verification to confirm if an AI code fix resolved the vulnerability. |
-| `autosec_list_scanners` | List all 20 available dynamic scanner plugins and their descriptions. |
 
 ---
 
@@ -214,7 +213,22 @@ AutoSecAudit enforces built-in target boundary verification (`core/utils.py:is_t
 
 ## ⚡ Quick Start & Installation
 
-### Option A: Local Python Setup (Recommended)
+### Option A: One-Click Files on Windows (Recommended)
+
+Double-click the files in [`launch/`](launch):
+
+| File | Starts |
+| :--- | :--- |
+| `1_setup.bat` | Setup, once per PC |
+| `2_website.bat` | The website, http://localhost:5000 |
+| `3_testbed_1.bat`, `4_testbed_2.bat` | The vulnerable testbeds, ports 8080 and 8081 |
+| `5_juice_shop.bat` | OWASP Juice Shop, http://localhost:3000 (needs Docker Desktop) |
+| `6_demo_shop.bat` | The SQL injection demo shop, port 8082 |
+| `start_everything.bat`, `stop_everything.bat` | Both testbeds and the website |
+
+The first start shows the `admin` password once. Details and fixes for common problems are in [docs/SETUP.md](docs/SETUP.md).
+
+### Option B: Local Python Setup
 
 ```bash
 # 1. Clone the repository
@@ -229,7 +243,7 @@ python main.py server --real
 # Open http://localhost:5000 in your browser!
 ```
 
-### Option B: Local Vulnerable Sandbox Testing
+### Option C: Local Vulnerable Sandbox Testing
 
 ```bash
 # 1. Launch the local vulnerable testbed app on port 8080
@@ -239,7 +253,7 @@ python main.py testbed --port 8080
 python main.py scan http://127.0.0.1:8080 --real --profile owasp
 ```
 
-### Option C: Docker & Docker Compose
+### Option D: Docker & Docker Compose
 
 `docker-compose.yml` binds published ports to host loopback (`127.0.0.1:5000:5000` and `127.0.0.1:3000:3000`), runs AutoSecAudit as a non-root container user (`autosec`), and requires `AUTOSEC_ADMIN_PASSWORD` to be set explicitly before startup:
 
@@ -253,9 +267,24 @@ docker-compose logs -f autosec
 
 ---
 
+## 📁 Project Layout
+
+| Folder | Contents |
+| :--- | :--- |
+| `launch/` | One-click files for Windows |
+| `core/`, `plugins/`, `intelligence/`, `reports/`, `ui/` | The product: engine, scanners, fix advice, reports, website |
+| `testbed/` | The two vulnerable practice apps |
+| `tests/`, `benchmark/`, `audit/` | Unit tests, accuracy benchmark, quality loop |
+| `tools/` | Launcher and maintenance scripts |
+| `docs/` | Setup guide, flowcharts, UI notes |
+| `academic/` | Paper, presentations, final report, poster, certificates |
+| `data/` | Accounts and saved reports, created on first start and never committed |
+
+---
+
 ## 🔐 First-Run & Dashboard Authentication
 
-All Web Dashboard routes (`/`, `/scan`, `/scan/async`, `/scan/progress/<id>`, `/report/<id>`, `/history`, `/api/report/<id>`, `/api/reports`, `/api/stats`) require authentication (`/login`). Only `/login`, `/register`, `/health`, and static assets are accessible without an active session.
+All Web Dashboard routes (`/scanner`, `/scan`, `/scan/async`, `/scan/progress/<id>`, `/report/<id>`, `/history`, `/api/report/<id>`, `/api/reports`, `/api/stats`) require authentication (`/login`). Only the landing page (`/`), `/login`, `/register`, `/health`, and static assets are accessible without an active session.
 
 - **Initial Admin Password**: On first startup (when `users.db` has no users), AutoSecAudit creates the `admin` account using the `AUTOSEC_ADMIN_PASSWORD` environment variable if set. If `AUTOSEC_ADMIN_PASSWORD` is unset or empty, a random password is generated once via `secrets.token_urlsafe(16)` and printed to `stderr`. AutoSecAudit never uses a hardcoded default password.
 - **Self-Registration**: User self-registration at `/register` is **disabled by default** (`AUTOSEC_ALLOW_REGISTRATION=false`). Set `AUTOSEC_ALLOW_REGISTRATION=true` to allow new users to register; self-registered accounts are always assigned the `developer` role.
@@ -329,28 +358,22 @@ All runtime behavior can be configured via `AUTOSEC_*` environment variables (de
 
 ## 🔌 Model Context Protocol (MCP) Server Setup
 
-Connect AutoSecAudit directly to **Cursor**, **Claude Code**, or **Antigravity** to enable autonomous AI code repair:
+Start the website, sign in and open **Connect AI**. The page has:
 
-Add the following to your `claude_desktop_config.json` or `.cursor/mcp.json`:
+- **Add to Cursor** and **Add to VS Code** buttons
+- a command to copy for **Claude Code**
+- settings to copy for **Claude Desktop**, **Antigravity** and other assistants
+- a **Test the server** button
 
-```json
-{
-  "mcpServers": {
-    "autosecaudit": {
-      "command": "python",
-      "args": [
-        "D:\\Projects\\AutoSec\\AutoSecAudit\\mcp_server.py"
-      ]
-    }
-  }
-}
-```
+Open it on the computer that runs AutoSecAudit, because the assistant starts the scanner there.
 
-### Autonomous AI Workflow in Cursor / Claude:
-1. **Scan**: *"Scan `http://localhost:3000` with AutoSec using the OWASP profile."*
-2. **Review**: *"List the critical vulnerabilities in plain English using autosec_get_findings."*
-3. **Fix**: *"Fetch the fix recipe for the SQL Injection finding and apply the patch to `routes/search.js`."*
-4. **Verify**: *"Run autosec_verify_fix to confirm if the SQL Injection is resolved."*
+Then ask the assistant:
+
+1. *"Scan `http://127.0.0.1:8080` with AutoSecAudit and explain the worst findings."*
+2. *"Fix the most serious finding in my code. Change only what is needed."*
+3. *"Use AutoSecAudit to verify that the fix works."*
+
+Scans started by an assistant are real unless it asks for `mock`.
 
 ---
 
@@ -368,7 +391,7 @@ python main.py
   [1] Start Web Dashboard Server (http://localhost:5000)
   [2] Run CLI Target Security Scan
   [3] List Discovered Scanner Plugins (20 Plugins)
-  [4] Run Automated Verification Proof (verify_proof.py)
+  [4] Run Automated Verification Proof (tools/verify_proof.py)
   [5] Run Full Test Suite (run_tests.py)
   [6] Exit
 ============================================================
@@ -437,7 +460,8 @@ AutoSecAudit cross-references all discovered vulnerabilities against leading ind
 AutoSecAudit maintains an automated test suite covering all 20 plugins, the crawler, pre-flight target reachability, statistical timing, deep JSON fuzzing, rate limiter backoff, danger assessments, fix recipes, ReportLab PDF generation, and SSE streaming:
 
 ```bash
-python run_tests.py
+python run_tests.py                        # everything in tests/, in parallel
+python -m unittest tests.test_engine       # one module
 ```
 
 ```

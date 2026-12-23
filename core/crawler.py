@@ -388,10 +388,27 @@ _REST_PATH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Calls whose address starts with a host variable: .get(`${host}/api/x?q=${e}`), .post(host+"/api/x", body)
+_JS_HOST = r"""(?:[\w.$]{1,60}\s{0,5}\+\s{0,5})?(['"`])(?:\$\{[^}`]{1,60}\})?"""
+_JS_ADDRESS = r"""(/(?!/)[\w\-./]{2,200})(?:\?([^'"`\s#]{1,300}))?"""
+_JS_CALL_PATTERN = re.compile(r"\.(get|post|put|delete|patch)\(\s{0,5}" + _JS_HOST + _JS_ADDRESS, re.IGNORECASE)
+
+# Any other address that already carries a query: host + "/api/x?email=" + e
+_JS_QUERY_PATTERN = re.compile(r"""['"`](?:\$\{[^}`]{1,60}\})?(/(?!/)[\w\-./]{2,200})\?([\w\-.\[\]]{1,60}=[^'"`\s#]{0,300})""")
+
+# Sending test values here could lock someone out of their account
+_JS_NEVER_TEST = re.compile(r"(?:change|reset|update|forgot)[-_]?password", re.IGNORECASE)
+
 _HREF_PATTERN = re.compile(
     r"""(?:href|action|src)\s*=\s*['"]([/][^'"]{2,})['"]""",
     re.IGNORECASE,
 )
+
+
+def _query_names(query: Optional[str]) -> List[str]:
+    """Parameter names in a query string that may still contain JavaScript, e.g. q=${e}&page=1."""
+    names = [part.split("=")[0] for part in (query or "").split("&") if "=" in part]
+    return list(dict.fromkeys(n for n in names if re.fullmatch(r"[\w\-.\[\]]+", n)))
 
 
 def extract_js_endpoints(text: str, source_path: str = "") -> List[DiscoveredEndpoint]:
@@ -422,10 +439,24 @@ def extract_js_endpoints(text: str, source_path: str = "") -> List[DiscoveredEnd
                 source=source_path,
             ))
 
+    # Match calls and addresses that start with a host variable, as bundled front ends write them
+    calls = [(m.group(1).upper(), m.group(3), m.group(4)) for m in _JS_CALL_PATTERN.finditer(text)]
+    calls += [(None, m.group(1), m.group(2)) for m in _JS_QUERY_PATTERN.finditer(text)]
+    for method, path, query in calls:
+        if _JS_NEVER_TEST.search(path):
+            continue
+        names = _query_names(query)
+        known = [ep for ep in discovered if ep.path == path and method in (None, ep.method)]
+        if known:
+            known[0].params.extend(n for n in names if n not in known[0].params)
+            continue
+        seen_paths.add(path)
+        discovered.append(DiscoveredEndpoint(path=path, method=method or "GET", params=names, endpoint_type="api", source=source_path))
+
     # Match implicit REST API path literals (e.g. '/api/users/list')
     for match in _REST_PATH_PATTERN.finditer(text):
         path = match.group(1)
-        if path not in seen_paths and not path.endswith((".js", ".css", ".png", ".jpg", ".svg", ".woff", ".ico")):
+        if path not in seen_paths and not _JS_NEVER_TEST.search(path) and not path.endswith((".js", ".css", ".png", ".jpg", ".svg", ".woff", ".ico")):
             seen_paths.add(path)
             discovered.append(DiscoveredEndpoint(
                 path=path,
@@ -520,6 +551,19 @@ class WebCrawler:
             return bool(self.deny_regex.search(target_str))
         except Exception:
             return bool(self.deny_regex.search(url_or_path))
+
+    def _add_js_endpoints(self, result: CrawlResult, endpoints: List[DiscoveredEndpoint]) -> None:
+        """Add endpoints read from JavaScript; one already known keeps its entry and gains the new parameters."""
+        known = {(ep.method, ep.path): ep for ep in result.endpoints}
+        for ep in endpoints:
+            if self._is_denied(ep.path):
+                continue
+            existing = known.get((ep.method, ep.path))
+            if existing is None:
+                known[(ep.method, ep.path)] = ep
+                result.endpoints.append(ep)
+            elif not existing.fields:
+                existing.params.extend(p for p in ep.params if p not in existing.params)
 
     def crawl(self, target: str) -> CrawlResult:
         """Crawl the target and return discovered endpoints using BFS."""
@@ -799,13 +843,7 @@ class WebCrawler:
                         s_text = b"".join(chunks).decode("utf-8", errors="replace")
 
                     js_eps = extract_js_endpoints(s_text, script_path)
-                    existing_keys = {(ep.method, ep.path) for ep in result.endpoints}
-                    for j_ep in js_eps:
-                        if self._is_denied(j_ep.path):
-                            continue
-                        if (j_ep.method, j_ep.path) not in existing_keys:
-                            existing_keys.add((j_ep.method, j_ep.path))
-                            result.endpoints.append(j_ep)
+                    self._add_js_endpoints(result, js_eps)
                 except Exception as ex:
                     logger.debug(f"[Crawler] Failed to fetch script {resolved_script}: {ex}")
                 finally:
@@ -815,13 +853,8 @@ class WebCrawler:
             # Look for API endpoints and parameters in inline JS
             try:
                 js_endpoints = extract_js_endpoints(resp.text, current_path)
+                self._add_js_endpoints(result, js_endpoints)
                 existing_keys = {(ep.method, ep.path) for ep in result.endpoints}
-                for j_ep in js_endpoints:
-                    if self._is_denied(j_ep.path):
-                        continue
-                    if (j_ep.method, j_ep.path) not in existing_keys:
-                        existing_keys.add((j_ep.method, j_ep.path))
-                        result.endpoints.append(j_ep)
 
                 for match in _HREF_PATTERN.findall(resp.text):
                     if self._is_denied(match):

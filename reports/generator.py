@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 from datetime import datetime
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 import config
 from core.models import Report
@@ -29,6 +30,13 @@ def _enrich_report_data(report_data: Dict[str, Any]) -> Dict[str, Any]:
     return report_data
 
 
+def page_assets() -> Dict[str, Markup]:
+    """The dashboard's own CSS and scripts, placed inside the report so a saved file still looks right."""
+    static = Path(__file__).parent.parent / "ui" / "static"
+    return {name: Markup((static / path).read_text(encoding="utf-8")) for name, path in
+            (("shared_css", "css/app.css"), ("theme_js", "js/theme.js"), ("matrix_js", "js/matrix.js"))}
+
+
 class ReportGenerator:
     """Generate HTML and PDF reports from scan results."""
 
@@ -41,6 +49,7 @@ class ReportGenerator:
             autoescape=select_autoescape(['html', 'xml'])
         )
         self.env.filters['sort'] = sorted
+        self.env.globals.update(page_assets())
 
     def generate_html(self, report: Report, output_path: Optional[str] = None) -> str:
         """Generate HTML report from Report object."""
@@ -300,7 +309,8 @@ class ReportGenerator:
             ]))
 
             meta_p = Paragraph(f'<b>Tool:</b> {tool_text} &nbsp;|&nbsp; <b>OWASP:</b> {owasp_text} &nbsp;|&nbsp; <b>CWE:</b> {cwe_text}', finding_body)
-            danger_p = Paragraph(f'<b>🚨 Real-World Danger:</b> {danger_headline} — {danger_attacker}', danger_style)
+            danger_fix = saxutils.escape(danger_info.get("how_to_fix", ""))
+            danger_p = Paragraph(f'<b>{danger_headline}.</b> {danger_attacker}' + (f'<br/><b>Fix:</b> {danger_fix}' if danger_fix else ''), danger_style)
             desc_p = Paragraph(f'<b>Technical Details:</b> {desc_text}', finding_body)
 
             card_elements = [ht, Spacer(1, 3), meta_p, Spacer(1, 3), danger_p, Spacer(1, 3), desc_p]

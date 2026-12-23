@@ -678,7 +678,7 @@ The first iteration records the count for the unmodified UI (it will not be 0). 
 - **Problem:** these behaviours are verified by the checker's flows and must not regress while the UI is reworked: a wrong password shows a visible error, an invalid or unreachable target shows a plain-English message on the page (never `alert()`, never `Errno`, `Traceback` or raw JSON), an empty history tells the user what to do, a demo-mode report says it is simulated.
 - **Required fix:** keep all four working; if a flow fails after your changes, fix the UI, not the flow.
 - **Acceptance:** `ux_check.py` prints no `flow-login-error`, `flow-empty-history`, `flow-bad-target`, `flow-unreachable-target`, `flow-demo-banner` or `flow-demo-scan` issue, and `test_demo_polish` still passes.
-- **Check:** `{py} -m unittest test_demo_polish`
+- **Check:** `{py} -m unittest tests.test_demo_polish`
 
 ---
 
@@ -694,21 +694,21 @@ With `--features` the checker also looks for the controls named below, so use ex
 - **Problem:** a user who knows a finding is not a real problem has no way to say so, so every report stays noisy.
 - **Required fix:** add a per-finding control with `data-testid="finding-triage"` on the report page: states `open` (default), `false_positive`, `accepted_risk`, with an optional note. Persist it per report next to the report (a sidecar JSON file in the reports directory, never inside the original scan JSON). The change goes through a CSRF-protected POST endpoint that only the report owner or an admin may call and that validates the finding id, the state and the note length (cap 500 characters). The report shows the state as a badge, counts triaged findings in the summary, and has a "hide triaged" toggle. The security grade and the original JSON/PDF downloads do not change.
 - **Acceptance:** tests in `test_ux_finding_triage.py` cover: default state is open; setting and clearing a state; persistence across a fresh app and test client; a user who does not own the report gets 404 or 403; a missing CSRF token is rejected; an invalid state, an unknown finding id and a 501-character note are rejected with 400; the saved scan JSON is byte-identical before and after; the report HTML contains `data-testid="finding-triage"` for each finding.
-- **Check:** `{py} -m unittest test_ux_finding_triage`
+- **Check:** `{py} -m unittest tests.test_ux_finding_triage`
 
 ### AUD-80 · Compare two scans from the history page
 - **Files:** `ui/app.py`, `ui/templates/history.html`, `intelligence/delta.py` (reuse it, do not rewrite it), new `test_ux_compare_scans.py`
 - **Problem:** delta analysis exists but is reachable only by uploading a previous report by hand when starting a scan.
 - **Required fix:** on the history page let the user pick two of their scans (a control with `data-testid="compare-scans"`, disabled until exactly two are selected) and open `/compare/<older>/<newer>`. That page uses `DeltaAnalyzer` and lists New, Fixed and Unchanged findings with severity, title and endpoint, shows both scan dates and targets, and warns when the two scans have different targets. Both reports must be accessible to the current user (otherwise 404, no information leak); unknown or malformed ids return 404 and are validated like the existing report routes.
 - **Acceptance:** tests in `test_ux_compare_scans.py` cover: two owned scans give 200 with New, Fixed and Unchanged sections and correct counts for a prepared pair; swapping the order swaps New and Fixed; another user's report gives 404; unknown and malformed ids give 404; different targets show the warning; the history page contains `data-testid="compare-scans"`.
-- **Check:** `{py} -m unittest test_ux_compare_scans`
+- **Check:** `{py} -m unittest tests.test_ux_compare_scans`
 
 ### AUD-81 · Cancel a running scan
 - **Files:** `ui/app.py`, the scanner page template, new `test_ux_cancel_scan.py`
 - **Problem:** once a scan starts it cannot be stopped; a wrong target means waiting for the whole deadline.
 - **Required fix:** show a Cancel button with `data-testid="cancel-scan"` on the progress screen from the moment the scan starts. It calls a CSRF-protected POST endpoint (for example `/scan/cancel/<scan_id>`) that only the scan's owner or an admin may use. The engine stops at the next safe point using the existing cancel mechanism (`cancel_check`); no partial report is saved as complete; the progress screen then says "Scan cancelled" and offers to start a new one. Cancelling an unknown or finished scan returns a clear 404 or 409 JSON error, never a 500. The concurrency slot is freed.
 - **Acceptance:** tests in `test_ux_cancel_scan.py` cover: cancelling a running (slow fixture) scan ends it as cancelled within a few seconds; no report is listed in history for it; another user cannot cancel it; an unknown id gives 404; cancelling twice is harmless; a new scan can start right after; a missing CSRF token is rejected. The whole UI must still pass the full checker.
-- **Check:** `{py} -m unittest test_ux_cancel_scan`
+- **Check:** `{py} -m unittest tests.test_ux_cancel_scan`
 - **Check:** `{py} audit/ux_check.py --fail-on-issues --features --no-screenshots`
 
 ---

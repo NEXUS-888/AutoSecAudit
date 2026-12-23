@@ -380,13 +380,14 @@ def _make_demo_report(page, base: str) -> str:
     token = page.evaluate("() => (document.querySelector('input[name=csrf_token]')||{}).value || ''")
     if not token:
         token = page.evaluate("() => (document.querySelector('meta[name=csrf-token]')||{}).content || ''")
-    resp = page.request.post(base + "/scan/async", form={"target": "http://127.0.0.1:8099", "mode": "demo",
-                                                         "profile": "recon"}, headers={"X-CSRFToken": token})
+    # request_id: a repeated start gets the scan that is already running
+    form = {"target": "http://127.0.0.1:8099", "mode": "demo", "profile": "recon", "request_id": str(time.time())}
+    resp = retry_transient(lambda: page.request.post(base + "/scan/async", form=form, headers={"X-CSRFToken": token}))
     if not resp.ok:
         raise RuntimeError(f"could not start the demo scan: HTTP {resp.status} {resp.text()[:120]}")
     sid = resp.json()["scan_id"]
     for _ in range(120):
-        st = page.request.get(f"{base}/scan/status/{sid}").json()
+        st = retry_transient(lambda: page.request.get(f"{base}/scan/status/{sid}")).json()
         if st.get("status") == "done" and st.get("report_name"):
             return st["report_name"]
         if st.get("status") in ("error", "cancelled"):
@@ -446,14 +447,14 @@ def run_flows(browser, base: str, shots: Optional[Path], features: bool = False)
         text = ""
         for _ in range(40):
             page.wait_for_timeout(250)
-            text = page.evaluate("() => { const e = document.getElementById('scanConsoleText'); "
-                                 "const v = e && e.offsetParent !== null ? e.innerText : ''; return v; }")
-            if text and not text.startswith("Initializing"):
+            text = page.evaluate("() => { const e = ['formError', 'scanConsoleText'].map(id => document.getElementById(id)).find(e => e && e.offsetParent !== null && e.innerText.trim()); "
+                                 "return e ? e.innerText : ''; }")
+            if text and not text.startswith("Starting the scan"):
                 break
         if dialogs:
             issues.append(_flow_issue(rule, "scanner", "#scanForm", f"uses a browser alert() to report the error: {dialogs[0][:80]}"))
             dialogs.clear()
-        elif not text or text.startswith("Initializing"):
+        elif not text or text.startswith("Starting the scan"):
             issues.append(_flow_issue(rule, "scanner", "#scanConsoleText", f"no visible error after submitting '{label}'"))
         elif RAW_ERROR_RE.search(text):
             issues.append(_flow_issue(rule, "scanner", "#scanConsoleText", f"error shows technical details: {text[:100]!r}"))
@@ -486,7 +487,7 @@ def _feature_flows(page, base: str, rid: str, issues: List[Dict[str, Any]]) -> N
     if page.locator("[data-testid=compare-scans]").count() == 0:
         issues.append(_flow_issue("flow-compare", "history", "[data-testid=compare-scans]",
                                   "history offers no way to compare two scans (no compare-scans control)"))
-    resp = page.request.get(f"{base}/compare/{rid}/{rid2}")
+    resp = retry_transient(lambda: page.request.get(f"{base}/compare/{rid}/{rid2}"))
     body_text = resp.text() if resp.ok else ""
     if not resp.ok or not all(w in body_text for w in ("New", "Fixed", "Unchanged")):
         issues.append(_flow_issue("flow-compare", "compare", f"/compare/{rid}/{rid2}",

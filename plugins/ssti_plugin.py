@@ -127,7 +127,7 @@ class SSTIScanner(BaseScanner):
             param = r.get("param") or (ep_str.split("?")[1].split("=")[0] if "?" in ep_str and "=" in ep_str else "name")
             findings.append({
                 "id": f"SSTI-{i:03d}", "title": f"Server-Side Template Injection ({r['endpoint']})", "severity": format_severity("Critical"),
-                "host": host, "port": port, "description": f"The template expression {r['payload']} was evaluated to 49 at {r['endpoint']}.", "raw_output": r["evidence"],
+                "host": host, "port": port, "description": f"The template expression {r['payload']} was evaluated to {SSTI_MARKER} at {r['endpoint']}.", "raw_output": r["evidence"],
                 "owasp_tag": "A03:2021 Injection", "tool_name": "ssti_scanner", "confidence": "high",
                 "vuln_type": "ssti",
                 "endpoint": ep,
@@ -142,7 +142,7 @@ class SSTIScanner(BaseScanner):
         _, host, port = self._parse_target(self.target)
         return {"tool_name": "ssti_scanner", "findings": [{
             "id": "SSTI-001", "title": "Server-Side Template Injection (/greet?name=<payload>)", "severity": "Critical",
-            "host": host, "port": port, "description": "The expression {{" + _EXPR + "}} was evaluated to " + SSTI_MARKER + " by the server-side template engine.", "raw_output": "Hello 49",
+            "host": host, "port": port, "description": "The expression {{" + _EXPR + "}} was evaluated to " + SSTI_MARKER + " by the server-side template engine.", "raw_output": f"Hello {SSTI_MARKER}",
             "owasp_tag": "A03:2021 Injection", "tool_name": "ssti_scanner", "confidence": "high",
             "vuln_type": "ssti",
             "endpoint": "/greet",

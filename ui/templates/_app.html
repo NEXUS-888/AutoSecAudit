@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% endblock %} — AutoSecAudit</title>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <script>
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('autosec-theme') || 'dark');
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+    <style>{{ inline_static('css/app.css') }}</style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <canvas id="cyberMatrixCanvas" aria-hidden="true"></canvas>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand" aria-label="AutoSecAudit home"><img src="/static/logo.jpg" alt=""><span>AutoSecAudit</span></a>
+            <nav class="nav" aria-label="Main">
+                <a href="/scanner" {% if active == 'scan' %}aria-current="page"{% endif %}>New scan</a>
+                <a href="/history" {% if active == 'history' %}aria-current="page"{% endif %}>History</a>
+                <a href="/connect" {% if active == 'connect' %}aria-current="page"{% endif %}>Connect AI</a>
+            </nav>
+            <div class="account">
+                <button type="button" id="themeToggle" class="btn btn-quiet btn-icon" onclick="toggleTheme()" aria-label="Switch between light and dark theme" title="Switch theme">
+                    <svg id="themeIcon" class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+                </button>
+                {% if user %}<span class="account-name">{{ user.username }}</span>
+                <form method="POST" action="/logout">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn">Sign out</button>
+                </form>{% endif %}
+            </div>
+        </div>
+    </header>
+    <main class="page">
+        {% block content %}{% endblock %}
+    </main>
+    <script>{{ inline_static('js/theme.js') }}</script>
+    <script>{{ inline_static('js/matrix.js') }}</script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

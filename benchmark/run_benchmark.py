@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from core.engine import Engine
 from core.pipeline import ScanRequest, run_scan_pipeline
 from core.utils import check_target_reachable, is_target_allowed
-from testsupport import LocalFixtureServer
+from testbed.testsupport import LocalFixtureServer
 from benchmark.metrics import GroundTruth, compute_metrics
 
 logger = logging.getLogger(__name__)

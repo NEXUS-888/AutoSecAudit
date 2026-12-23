@@ -82,8 +82,8 @@ DIRECTORY_WORDLIST: List[Dict[str, Any]] = [
 
     # Juice Shop specific
     {"path": "/ftp", "severity": "High", "category": "directory_listing"},
-    {"path": "/api/Challenges", "severity": "Medium", "category": "api_docs"},
-    {"path": "/api/SecurityQuestions", "severity": "Medium", "category": "api_docs"},
+    {"path": "/api/Challenges", "severity": "Medium", "category": "public_data"},
+    {"path": "/api/SecurityQuestions", "severity": "Medium", "category": "public_data"},
     {"path": "/metrics", "severity": "Medium", "category": "debug"},
 ]
 
@@ -218,6 +218,7 @@ class DirBruteScanner(BaseScanner):
             "debug": "Debug Endpoint Accessible",
             "info_disclosure": "Information Disclosure",
             "api_docs": "API Documentation Exposed",
+            "public_data": "API Data Readable Without Login",
             "framework": "Framework Debug Endpoint",
             "directory_listing": "Directory Listing Enabled",
         }

@@ -159,7 +159,7 @@ class RealHooks:
         summary = self.val.process_all(root=ROOT)
         self.log(f"explorer result: {len(summary['proven'])} proven, {len(summary['rejected'])} rejected")
         if summary["queued_batches"]:
-            self._commit(["audit/BACKLOG.md", "audit/candidates", *[p.name for p in ROOT.glob("test_cand_*.py")]],
+            self._commit(["audit/BACKLOG.md", "audit/candidates", *[f"tests/{p.name}" for p in (ROOT / "tests").glob("test_cand_*.py")]],
                          f"chore(audit): queue {len(summary['proven'])} proven finding(s) from exploration")
         else:
             self.rl.write_state(status="done")

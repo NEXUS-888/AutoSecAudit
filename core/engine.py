@@ -1,6 +1,8 @@
 import logging
 import importlib
+import itertools
 import pkgutil
+import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 import time
@@ -344,7 +346,11 @@ class Engine:
             auth_headers=auth_headers,
             auth_cookies=auth_cookies
         )
+        self._report_progress("Following links and forms", 0.0)
         self.crawl_result = crawler.crawl(self.target)
+        endpoints, forms = len(self.crawl_result.endpoints), len(self.crawl_result.forms)
+        self._report_progress(f"Found {endpoints} endpoint{'' if endpoints == 1 else 's'} and "
+                              f"{forms} form{'' if forms == 1 else 's'}", 0.1)
         discovered = self.crawl_result.get_injectable_endpoints()
         login_endpoints = self.crawl_result.get_login_endpoints()
         logger.info(f"Crawler discovered {len(discovered)} injectable endpoints, {len(login_endpoints)} login paths")
@@ -411,6 +417,20 @@ class Engine:
                 for plugin in self.plugins
             }
 
+            finished = itertools.count(1)
+
+            def announce(future):
+                n, total = next(finished), len(future_to_plugin)
+                name = re.sub(r"(Scanner|Plugin)$", "", future_to_plugin[future].__class__.__name__)
+                if future.cancelled() or future.exception() is not None:
+                    return
+                count = len((future.result() or {}).get("findings") or [])
+                self._report_progress(f"{name} finished, {count} finding{'' if count == 1 else 's'} ({n} of {total})",
+                                      0.1 + 0.9 * n / total)
+
+            for future in future_to_plugin:
+                future.add_done_callback(announce)
+
             done, not_done = wait(future_to_plugin.keys(), timeout=remaining_timeout)
 
             if not_done:
@@ -474,6 +494,16 @@ class Engine:
                 executor.shutdown(wait=False)
 
         return self.scan_results
+
+    def _report_progress(self, message: str, fraction: float) -> None:
+        """Tell `progress_hook` (if any) what just happened. A failing hook never affects the scan."""
+        hook = getattr(self, "progress_hook", None)
+        if hook is None:
+            return
+        try:
+            hook(message, fraction)
+        except Exception as e:
+            logger.debug(f"[Engine] progress hook: {e}")
 
     def _execute_plugin(self, plugin: Any) -> Dict[str, Any]:
         """Execute a single plugin and return results."""

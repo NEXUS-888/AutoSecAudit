@@ -390,24 +390,24 @@ def generate_dev_ticket_markdown(finding: Dict[str, Any], target_url: str = "") 
     url = finding.get("url") or target_url or "Target Web App"
     param = finding.get("parameter") or "N/A"
 
-    ticket = f"""### 🛡️ [SECURITY] {title} ({severity})
+    ticket = f"""### [SECURITY] {title} ({severity})
 
 **Affected Target:** `{url}`  
 **Parameter / Component:** `{param}`  
 **Severity:** `{severity}`  
-**Business Risk Category:** {danger['category_icon']} **{danger['category_title']}**
+**Business Risk Category:** {danger['category_title']}
 
 ---
 
-#### 🚨 Executive / Plain-English Summary
-* **What is Broken:** {danger['what_is_broken']}
+#### Summary
+* **What is wrong:** {danger['what_is_broken']}
 * **Real Danger:** {danger['what_attacker_can_do']}
-* **Business Impact:** {danger['business_impact']}
-* **Estimated Fix Time:** `{danger['estimated_fix_time']}`
+* **Impact:** {danger['business_impact']}
+* **How to fix:** {danger['how_to_fix']}
 
 ---
 
-#### 🛠️ Recommended Code Fix
+#### Recommended Code Fix
 
 ```javascript
 // Node.js / Express Fix:
@@ -426,7 +426,7 @@ def generate_dev_ticket_markdown(finding: Dict[str, Any], target_url: str = "") 
 
 ---
 
-#### 🔍 Verification Instructions
+#### Verification Instructions
 After applying the code or configuration patch, verify the fix using AutoSecAudit:
 `python main.py scan {url}`
 """

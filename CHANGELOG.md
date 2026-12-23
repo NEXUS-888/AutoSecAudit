@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+### Detection
+- The crawler reads parameters from bundled front ends (`` `${host}/path?q=${x}` `` and `host + "/path?q="`), so their API is tested.
+- SQLite errors without brackets are recognised, and the login test no longer spends its request budget on addresses that do not exist. On OWASP Juice Shop v17.1.1 this adds two critical SQL injection findings.
+- An app that answers unknown addresses with its home page is no longer reported as exposing API documentation.
+- Informational findings stay informational.
+
+### Explanations
+- Every flaw type has its own short explanation and fix (`intelligence/explanations.py`), used by the report, the PDF, tickets and the MCP server. Before, most types shared one generic text and some fixes were about a different flaw.
+
+### AI assistants
+- New **Connect AI** page: install links for Cursor and VS Code, a Claude Code command, settings for others, and a server test.
+- Findings have a **Copy prompt for AI** button.
+- `autosec_scan` runs a real scan by default. It used to return simulated findings.
+- `autosec_verify_fix` covers 15 flaw types instead of 5, and other flaws found by the same scanner no longer hide a fix.
+- Answers are shorter, with the worst findings first.
+
+### Features
+- one-click files in `launch/` for setup, the website, both testbeds, Juice Shop and the demo shop
+- redesigned scan page, live scan view, history, compare, sign-in, landing and report pages, in dark and light
+- the live scan view names each scanner as it finishes
+- findings are listed from most to least severe
+
+### Fixes
+- the Cancel button works
+- the address typed on the landing page reaches the scan form, also after signing in
+- a form error keeps what was typed
+- text from a scanned app can no longer run as HTML in the report's finding window
+- findings can be opened with the keyboard
+- a scan start whose connection was lost is retried and never runs twice
+- compare lists findings in a stable order
+- the template injection finding shows the value the server really returned
+
+### Changes
+- tests moved to `tests/`, guides to `docs/`, paper and presentation material to `academic/`, scripts to `tools/`
+
 ## v2.1.0 — 2026-10-20
 
 ### Features
