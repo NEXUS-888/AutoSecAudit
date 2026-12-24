@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 {#- Two uses: the page at /report/<id> (served is true) and a standalone file that has no server behind it.
-    shared_css, theme_js and matrix_js come from reports.generator.page_assets(). -#}
+    fonts_css, shared_css, theme_js and field_js come from reports.generator.page_assets(). -#}
 {% set served = csrf_token is defined and csrf_token %}
-{% set summary = report.summary | default({}) %}
+{% set summary = report.summary | default({}) or {} %}
 {% set rid = report_id | default(report.report_id | default('')) %}
 {% set levels = ['critical', 'high', 'medium', 'low', 'info'] %}
+{#- Worst first, and within a severity the surest first -#}
 {% set findings = [] %}
-{% for level in levels %}{% for f in report.all_findings | default([]) if (f.severity or 'info') | lower == level %}{% set _ = findings.append(f) %}{% endfor %}{% endfor %}
+{% for level in levels %}{% for sure in ['high', 'medium', 'low'] %}{% for f in report.all_findings | default([]) if (f.severity or 'info') | lower == level and ((f.confidence or 'medium') | lower if (f.confidence or 'medium') | lower in ['high', 'low'] else 'medium') == sure %}{% set _ = findings.append(f) %}{% endfor %}{% endfor %}{% endfor %}
 {% for f in report.all_findings | default([]) if (f.severity or 'info') | lower not in levels %}{% set _ = findings.append(f) %}{% endfor %}
 {% macro sev(level) %}<span class="sev sev-{{ (level or 'info') | lower }}">{{ (level or 'info') | capitalize }}</span>{% endmacro %}
 {% set scanner_names = {
@@ -17,7 +18,12 @@
     'sqli_scanner': 'SQL injection', 'ssrf_scanner': 'Request forgery (SSRF)', 'ssti_scanner': 'Template injection', 'xss_scanner': 'Cross-site scripting'
 } %}
 {% macro scanner(name) %}{{ scanner_names.get(name, name or 'Unknown') }}{% endmacro %}
-{% macro place(f) %}{{ f.host }}{% if f.port %}:{{ f.port }}{% endif %}{% endmacro %}
+{% macro address(f) %}{{ f.host or '' }}{% if f.port %}:{{ f.port }}{% endif %}{% endmacro %}
+{#- "POST /login" says more than the host, which is the same for the whole report -#}
+{% macro place(f) %}{% if f.endpoint and (f.endpoint | string)[:1] == '/' %}{{ f.method or 'GET' }} {{ f.endpoint }}{% else %}{{ f.endpoint or address(f) }}{% endif %}{% endmacro %}
+{#- The address is on the next line, so a list does not repeat it in the title -#}
+{% macro short(title) %}{{ (title or 'Untitled') | string | replace('\n', ' ') if ' (/' not in (title or '') else (title | string).split(' (/')[0] }}{% endmacro %}
+{% macro chevron() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{% endmacro %}
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
@@ -27,172 +33,193 @@
     {% if served %}<link rel="icon" type="image/png" href="/static/favicon.png">{% endif %}
     <script>
         try { document.documentElement.setAttribute('data-theme', localStorage.getItem('autosec-theme') || 'dark'); } catch (e) { /* no storage in some file viewers */ }
+        document.documentElement.classList.add('js');
     </script>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+    <style>{{ fonts_css | default('') }}</style>
     <style>{{ shared_css | default('') }}</style>
     <style>
-        .section { margin-top: 48px; }
-        .section > h2 { margin-bottom: 16px; font-size: 20px; line-height: 28px; }
-        .section h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
-        .page > .alert { margin-bottom: 16px; }
-        .alert strong { font-weight: 600; }
-        .report-target { margin-top: 4px; font: 400 15px/24px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
-        .report-meta { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+        .page { padding-top: 32px; }
+        .page-head { margin-bottom: 24px; }
+        .page h1 { font-size: 30px; line-height: 38px; }
+        .meta { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-top: 6px; color: var(--text-2); }
+        .page > .notice { margin-bottom: 16px; }
 
-        /* Summary */
-        .summary { display: grid; grid-template-columns: 320px minmax(0, 1fr); }
-        .grade { display: flex; gap: 20px; padding: 24px; border-right: 1px solid var(--line); }
-        .grade-letter { flex: none; display: grid; place-items: center; width: 72px; height: 72px; border: 2px solid currentColor; border-radius: 12px; font-size: 32px; font-weight: 600; }
-        .grade-a { color: var(--low); } .grade-b { color: var(--info); } .grade-c { color: var(--medium); } .grade-d { color: var(--high); } .grade-f { color: var(--critical); }
-        .grade p { margin-top: 4px; color: var(--text-2); }
-        .grade .score { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-        .counts { padding: 24px; }
-        .counts dl { display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px; }
-        .counts dl > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-        .counts dd { font-size: 28px; line-height: 36px; font-weight: 500; font-variant-numeric: tabular-nums; }
-        .counts dt { font-size: 13px; color: var(--text-2); }
-        .dist-bar { display: flex; gap: 2px; height: 8px; margin-top: 20px; border-radius: 4px; overflow: hidden; background: var(--raised); }
-        .dist-bar span { min-width: 4px; background: currentColor; }
-        .fill-critical { color: var(--critical); } .fill-high { color: var(--high); } .fill-medium { color: var(--medium); } .fill-low { color: var(--low); } .fill-info { color: var(--info); }
+        /* Sections of the report. One is open at a time; without scripts and on paper all of them show. */
+        .tabs { display: flex; gap: 28px; margin-bottom: 40px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+        .tabs a { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; color: var(--text-2); font-weight: 550; text-decoration: none; white-space: nowrap; }
+        .tabs a:hover, .tabs a[aria-current] { color: var(--text); }
+        .tabs a[aria-current]::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); }
+        .tabs .count { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+        .panel { scroll-margin-top: 60vh; }        /* opening a tab must not scroll the tabs away */
+        .panel + .panel { margin-top: 64px; }
+        .js .panel { display: none; margin-top: 0; }
+        .js .panel.open { display: block; animation: arrive 260ms var(--ease); }
+        @keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-        @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes modalSlideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        /* Overview: the verdict, what it is made of, where to start */
+        .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 36px; align-items: center; padding: 36px; }
+        .grade { display: grid; place-items: center; color: var(--bg); width: 116px; height: 145px; background: var(--fill); -webkit-mask: var(--grade-shape) center / contain no-repeat; mask: var(--grade-shape) center / contain no-repeat; --grade-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 145'%3E%3Cpath d='M58 0a55 55 0 0 1 26 103l14 42H18l14-42A55 55 0 0 1 58 0z'/%3E%3C/svg%3E"); }
+        .grade b { margin-bottom: 34px; font-size: 58px; line-height: 60px; font-weight: 700; letter-spacing: -0.03em; }
+        [data-theme="light"] .grade { color: var(--surface); }
+        .grade-a { --fill: var(--low); } .grade-b { --fill: var(--info); } .grade-c { --fill: var(--medium); } .grade-d { --fill: var(--high); } .grade-f { --fill: var(--critical); }
+        .verdict h2 { font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.022em; text-wrap: balance; }
+        .verdict p { margin-top: 8px; color: var(--text-2); }
+        .verdict .score { font-size: 14px; color: var(--text-3); }
+        .split { grid-column: 1 / -1; }
+        .split .stack { height: 12px; }
+        .split ul { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 16px -10px 0; list-style: none; }
+        .split a { display: flex; min-height: 36px; align-items: center; padding: 0 10px; border-radius: 8px; color: var(--text-2); text-decoration: none; }
+        .split a:hover { background: var(--raised); color: var(--text); }
+        .split a b { margin-left: 7px; color: var(--text); font-weight: 650; }
+        .columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px 72px; margin-top: 48px; }
+        .columns .rows { margin-top: 8px; }
+        .columns .row-link > .sev { flex: none; width: 9px; overflow: hidden; }
+        .all { display: inline-block; margin-top: 16px; padding: 2px 0; }
+        .threats .row-title { font-weight: 550; }
+        .threats .amount { margin-left: auto; flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+        .threats .none { color: var(--text-3); font-weight: 400; }
+        .covered { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 14px; }
 
-        @media print {
-            :root[data-theme] { color-scheme: light; --bg: #ffffff; --surface: #ffffff; --raised: #f3f4f6; --line: #d5d9e0; --line-strong: #aab1bd; --text: #111827; --text-2: #374151; --text-3: #4b5563; --accent-text: #3730a3; --critical: #b91c1c; --high: #b0400a; --medium: #855203; --low: #166b38; --info: #1d4ed8; }
-            .topbar, .actions, .findings-tools, .finding-triage-bar, .modal, #cyberMatrixCanvas { display: none !important; }
-            .page { max-width: none; padding: 0; }
-            .finding-card { break-inside: avoid; }
-        }
-
-        .threat-matrix-grid { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
-        .threat-card { display: flex; flex-direction: column; gap: 8px; padding: 20px 24px; }
-        .threat-card + .threat-card { border-left: 1px solid var(--line); }
-        .threat-card p { font-size: 13px; color: var(--text-2); }
-        .threat-card .sev { margin-top: auto; padding-top: 8px; }
-        .threat-none { color: var(--text-3); }
-        .threat-none::before { background: transparent; border: 1.5px solid currentColor; }
-
-        /* Changes since the last scan */
-        .change-list { margin-top: 16px; }
-        .change-list li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); }
-        .change-list ul { list-style: none; }
-
-        /* Findings */
-        .findings-tools { position: sticky; top: 56px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 16px 0; padding: 12px 16px; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(8px); }
-        .filter-group { display: flex; flex-wrap: wrap; gap: 4px; }
-        .filter-btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font: 500 13px/20px var(--sans); cursor: pointer; transition: color 150ms var(--ease), background-color 150ms var(--ease); }
+        /* Findings: the list on the left, the one you read on the right */
+        .filters { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: -16px -12px 16px; padding: 12px; background: color-mix(in srgb, var(--bg) 94%, transparent); }
+        .filters .input { flex: 0 1 252px; height: 40px; }
+        .filter-group { display: flex; flex-wrap: wrap; gap: 2px; }
+        .filter-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: 550 14px/20px var(--sans); cursor: pointer; transition: color 140ms var(--ease), background-color 140ms var(--ease); }
         .filter-btn:hover { color: var(--text); background: var(--raised); }
-        .filter-btn.active { color: var(--text); background: var(--raised); border-color: var(--line-strong); }
-        .filter-btn .count { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
-        .findings-tools .input { flex: 1 1 200px; width: auto; height: 36px; }
-        .hide-triaged { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; }
-        #filterCount { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-        .findings-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-        .findings-head p { color: var(--text-2); }
-        .view-switch { width: 320px; max-width: 100%; }
-        .view-switch button { height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: 500 13px/20px var(--sans); cursor: pointer; }
-        .view-switch button.active { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+        .filter-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+        .filter-btn .count { font-weight: 400; font-variant-numeric: tabular-nums; }
+        .filter-btn[aria-pressed="true"] .sev::before { box-shadow: 0 0 0 2px var(--on-accent); }
+        .hide-triaged { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; color: var(--text-2); font-size: 14px; cursor: pointer; }
+        .danger-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 14px; border: 1px solid var(--accent-text); border-radius: 8px; background: var(--accent-soft); color: var(--text); font: 550 14px/20px var(--sans); cursor: pointer; }
+        .danger-chip .icon { width: 14px; height: 14px; }
+        .workspace { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 32px; align-items: start; }
+        .finding-list { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; margin-left: -12px; padding: 0 4px 24px 0; scrollbar-width: thin; }
+        .finding-list h3 { position: sticky; top: 0; z-index: 1; padding: 10px 12px; background: var(--bg); font-size: 14px; line-height: 20px; }
+        .finding-row { display: block; padding: 11px 12px; border-radius: 10px; color: var(--text); text-decoration: none; transition: background-color 120ms var(--ease); }
+        .finding-row:hover { background: var(--accent-soft); color: var(--text); }
+        .finding-row[aria-current] { background: var(--accent); color: var(--on-accent); }
+        .finding-row[aria-current] .row-sub { color: inherit; opacity: 0.86; }
+        .finding-row .row-title { font-size: 14px; line-height: 20px; }
+        .finding-row .row-sub { margin-top: 2px; }
+        .finding-row .row-state:not(:empty)::before { content: ", "; }
+        .finding-row[data-triaged="yes"]:not([aria-current]) .row-title { color: var(--text-3); font-weight: 400; }
+        .list-end { padding: 16px 12px; font-size: 13px; line-height: 20px; color: var(--text-3); }
 
-        .finding-card { margin-bottom: 12px; padding: 20px 24px; cursor: pointer; transition: border-color 150ms var(--ease); }
-        .finding-card:hover { border-color: var(--line-strong); }
-        .finding-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-        .finding-title { border: 0; background: none; color: var(--text); font: 600 16px/24px var(--sans); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-        .finding-title:hover { text-decoration: underline; text-underline-offset: 4px; }
-        .finding-side { flex: none; display: flex; align-items: center; gap: 16px; line-height: 24px; }
-        .confidence { font-size: 13px; color: var(--text-3); white-space: nowrap; }
-        .plain-danger-box { margin-top: 8px; max-width: 840px; }
-        .plain-danger-box strong { font-weight: 600; }
-        .plain-danger-box > p { color: var(--text-2); }
-        .facts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; font-size: 13px; color: var(--text-3); }
-        .facts .mono { overflow-wrap: anywhere; }
-        .finding-desc { margin-top: 12px; max-width: 840px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
-        .finding-remediation { margin-top: 16px; padding-left: 16px; border-left: 2px solid var(--low); }
-        .finding-remediation p { margin-top: 4px; max-width: 840px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
-        .refs { margin-top: 12px; list-style: none; font-size: 13px; }
-        .refs a { overflow-wrap: anywhere; }
-        .finding-triage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; cursor: default; }
-        .triage-select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
-        .finding-triage-bar .btn { height: 32px; padding: 0 12px; font-size: 13px; }
-        .triage-note-preview { flex: 1 1 200px; min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
-        .finding-card[data-triaged="yes"] .finding-title { color: var(--text-2); }
-        #findingList[data-view="business"] .view-tech-block, #findingList[data-view="technical"] .view-business-block { display: none; }
-        .raw { margin-top: 12px; }
-        .raw summary { width: fit-content; color: var(--text-2); font-weight: 500; cursor: pointer; }
-        .raw-output { max-height: 288px; margin-top: 8px; padding: 12px 16px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text-2); font: 400 13px/20px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-        .appendix-card { padding: 16px 20px; }
-        .appendix-card + .appendix-card { border-top: 1px solid var(--line); }
-        .appendix-header { display: flex; justify-content: space-between; gap: 16px; }
-        .appendix-header span { color: var(--text-3); font-size: 13px; }
-        .page-foot { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-3); }
+        .reader { min-width: 0; scroll-margin-top: 72px; }
+        .reader-bar { position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 32px; border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; background: var(--surface); color: var(--text-3); font-size: 14px; font-variant-numeric: tabular-nums; }
+        .reader-bar #readerCount { margin-right: auto; }
+        #readerBack { display: none; }
+        .finding { padding: 28px 32px 32px; scroll-margin-top: 134px; }
+        .js .finding { display: none; }
+        .js .finding.open { display: block; }
+        .finding-top { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 20px; color: var(--text-2); }
+        .finding h2 { margin-top: 8px; font-size: 25px; line-height: 32px; font-weight: 700; letter-spacing: -0.018em; text-wrap: balance; overflow-wrap: anywhere; }
+        .finding h3 { margin-bottom: 6px; font-size: 16px; }
+        .finding p { max-width: 70ch; overflow-wrap: anywhere; }
+        .part { margin-top: 32px; }
+        .part p { color: var(--text-2); }
+        .part p strong { color: var(--text); font-weight: 600; }
+        .long { white-space: pre-line; }
+        .proof { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--well); }
+        .proof-line { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 12px 16px; font: 500 13px/21px var(--mono); overflow-wrap: anywhere; }
+        .proof-line span { color: var(--text-3); font-weight: 400; }
+        .proof .code { max-height: 300px; overflow: auto; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+        .triage { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 20px; font-size: 14px; }
+        .triage select { width: auto; height: 36px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+        .triage-note-preview { flex: 1 1 100%; color: var(--text-2); overflow-wrap: anywhere; }
+        .triage-note-preview:empty { display: none; }
+        .note-form { display: grid; gap: 10px; max-width: 560px; margin-top: 12px; }
+        .note-form .actions { justify-content: space-between; }
 
-        /* Finding window */
-        .modal { position: fixed; inset: 0; z-index: 100; padding: 40px 16px; overflow-y: auto; background: rgba(5, 6, 9, 0.72); animation: modalFadeIn 150ms var(--ease); }
-        .modal-content { max-width: 800px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); animation: modalSlideIn 200ms var(--ease); }
-        .modal-content:focus { outline: none; }
-        .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
-        .modal-head h2 { font-size: 20px; line-height: 28px; overflow-wrap: anywhere; }
-        .modal-body { display: grid; gap: 24px; padding: 24px; }
-        .modal-body > div { min-width: 0; }
-        .modal-body h3 { margin-bottom: 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
-        .modal-body p { color: var(--text-2); overflow-wrap: anywhere; }
-        #modalDesc { white-space: pre-line; }
-        .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-top: 1px solid var(--line); color: var(--text-3); font-variant-numeric: tabular-nums; }
-        .code-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
-        .code-head h3 { margin: 0; }
-        .code-head .btn { height: 32px; padding: 0 12px; font-size: 13px; }
-        .code-tab-nav { display: flex; gap: 4px; margin-bottom: 8px; overflow-x: auto; }
+        .code-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 20px 0 10px; }
+        .code-tab-nav { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -10px; }
         .code-tab-btn {
             appearance: none;
-            height: 32px;
-            padding: 0 12px;
-            border: 1px solid transparent;
+            min-height: 34px;
+            padding: 0 10px;
+            border: 0;
             border-radius: 8px;
             background: transparent;
-            color: var(--text-2);
-            font: 500 13px/20px var(--sans);
-            white-space: nowrap;
+            color: var(--text-3);
+            font: 550 14px/20px var(--sans);
             cursor: pointer;
         }
-        .code-tab-btn:hover { color: var(--text); background: var(--raised); }
-        .code-tab-btn.active { color: var(--text); background: var(--raised); border-color: var(--line-strong); }
-        #triageNoteModal .modal-content { max-width: 480px; }
-        #triageNoteText { height: 120px; padding: 8px 12px; resize: vertical; }
+        .code-tab-btn:hover { color: var(--text); }
+        .code-tab-btn.active { color: var(--text); background: var(--raised); }
+        .code-panel .code { max-height: 420px; overflow: auto; }
+        .code-panel > .actions { margin-top: 12px; }
+        .detail-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin-top: 16px; font-size: 14px; }
+        .detail-list dt { color: var(--text-3); }
+        .detail-list dd { overflow-wrap: anywhere; }
+        .technical { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
+        .technical .part { margin-top: 20px; }
 
-        @media (max-width: 960px) {
-            .summary { grid-template-columns: minmax(0, 1fr); }
-            .grade { border-right: 0; border-bottom: 1px solid var(--line); }
-            .threat-matrix-grid { grid-template-columns: 1fr 1fr; }
-            .threat-card:nth-child(3) { border-left: 0; }
-            .threat-card:nth-child(n + 3) { border-top: 1px solid var(--line); }
+        .changes { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 64px; margin-top: 32px; }
+        .changes li, .outputs > li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; }
+        .outputs { margin-top: 24px; }
+        .outputs > li { display: block; }
+        .outputs .fold > summary { min-height: 24px; }
+        .outputs .amount { margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; }
+        .outputs .plain { display: flex; padding-left: 24px; font-weight: 550; }
+        .outputs .plain .amount { font-weight: 400; }
+        .outputs .code { max-height: 288px; margin: 12px 0 4px 24px; overflow: auto; }
+        .page-foot { margin-top: 72px; font-size: 14px; color: var(--text-3); }
+
+        @media (max-width: 1000px) {
+            .columns { grid-template-columns: minmax(0, 1fr); }
+            /* One at a time: the list, or the finding with a way back */
+            .workspace { grid-template-columns: minmax(0, 1fr); }
+            .finding-list { position: static; max-height: none; margin: 0 -12px; padding-right: 0; }
+            .js .reader { display: none; }
+            .js .reading .reader { display: block; }
+            .js .reading .finding-list, .js .reading .filters { display: none; }
+            #readerBack { display: inline-flex; }
+            .reader-bar { top: 0; padding-left: 16px; }
+            .finding { scroll-margin-top: 62px; }
         }
-        @media (max-width: 640px) {
-            .counts dl { grid-template-columns: repeat(3, 1fr); }
-            .threat-matrix-grid { grid-template-columns: minmax(0, 1fr); }
-            .threat-card, .grade, .counts { padding: 16px; }
-            /* Every finding has its own card below, so the table keeps to the essentials */
-            .findings-table th:nth-child(n + 3), .findings-table td:nth-child(n + 3) { display: none; }
-            .threat-card + .threat-card { border-left: 0; border-top: 1px solid var(--line); }
-            .findings-tools { position: static; }
-            .finding-card { padding: 16px; }
-            .finding-header { flex-direction: column; gap: 4px; }
-            .view-switch { width: 100%; }
-            .modal { padding: 0; }
-            .modal-content { border: 0; border-radius: 0; min-height: 100%; }
-            .modal-head, .modal-body, .modal-foot { padding: 16px; }
+        @media (max-width: 700px) {
+            .page { padding-top: 20px; }
+            .page h1 { font-size: 24px; line-height: 31px; }
+            .tabs { gap: 22px; margin: 0 -16px 28px; padding: 0 16px; }
+            .verdict { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 24px 20px; }
+            .grade { width: 76px; height: 95px; }
+            .grade b { margin-bottom: 22px; font-size: 38px; line-height: 40px; }
+            .verdict h2 { font-size: 26px; line-height: 32px; }
+            .filters { position: static; margin: 0; padding: 0 0 12px; }
+            .filters .input { flex: 1 1 100%; }
+            .filter-group { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; max-width: 100vw; }
+            .filter-btn { flex: none; }
+            .hide-triaged { margin-left: 0; }
+            .reader { margin: 0 -16px; border-radius: 0; border-inline: 0; }
+            .reader::after { display: none; }        /* it would reach 1px past the window */
+            .reader-bar { border-radius: 0; }
+            .finding { padding: 20px 16px 28px; }
+            .finding h2 { font-size: 21px; line-height: 28px; }
+            .changes { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media print {
+            :root[data-theme] { color-scheme: light; --bg: #ffffff; --surface: #ffffff; --raised: #f1eff8; --well: #f8f7fd; --line: #d9d5e6; --line-strong: #b0a9c6; --text: #1b1533; --text-2: #4b4467; --text-3: #5f5879; --accent-text: #4f34b3; --critical: #b4182d; --high: #a63f06; --medium: #6d5a00; --low: #12663f; --info: #1c4fc0; --fill-critical: #b80d48; --fill-high: #e8701f; --fill-medium: #f5d14a; --fill-low: #0c8f6a; --fill-info: #3a70ea; }
+            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .topbar, .actions, .tabs, .crumbs, .filters, .finding-list, .reader-bar, .triage select, .triage label, .btn, .code-panel, .all, .technical:not([open]), #field { display: none !important; }
+            @page { margin: 14mm; }
+            .page { max-width: none; padding: 0; }
+            .card { border: 0; box-shadow: none; }
+            .panel.panel, .workspace { display: block !important; margin-top: 32px; }
+            .finding.finding { display: block !important; padding: 24px 0; border-top: 1px solid var(--line); break-inside: avoid; }
         }
     </style>
 </head>
-<body>
-    {% if served %}<canvas id="cyberMatrixCanvas" aria-hidden="true"></canvas>{% endif %}
+<body{% if served %} class="has-nav"{% endif %}>
+    <canvas id="field" aria-hidden="true"></canvas>
+    <a href="#main" class="skip" onclick="document.getElementById('main').focus(); return false;">Skip to content</a>
     <header class="topbar">
         <div class="topbar-inner">
             {% if served %}
-            <a href="/" class="brand" aria-label="AutoSecAudit home"><img src="/static/logo.jpg" alt=""><span>AutoSecAudit</span></a>
+            <a href="/" class="brand" aria-label="AutoSecAudit home">AutoSecAudit</a>
             <nav class="nav" aria-label="Main">
-                <a href="/scanner">New scan</a>
-                <a href="/history" aria-current="page">History</a>
-                <a href="/connect">Connect AI</a>
+                <a href="/scanner"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>New scan</a>
+                <a href="/history" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4l3 2"/></svg>History</a>
+                <a href="/connect"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg>Connect AI</a>
             </nav>
             {% else %}
             <strong class="brand">AutoSecAudit</strong>
@@ -201,508 +228,502 @@
                 <button type="button" id="themeToggle" class="btn btn-quiet btn-icon" onclick="toggleTheme()" aria-label="Switch between light and dark theme" title="Switch theme">
                     <svg id="themeIcon" class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
                 </button>
-                {% if served and user %}<span class="account-name">{{ user.username }}</span>
-                <form method="POST" action="/logout">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn">Sign out</button>
-                </form>{% endif %}
+                {% if served and user %}<details class="menu">
+                    <summary class="btn btn-quiet"><span class="who">{{ user.username }}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+                    <div class="menu-list">
+                        <form method="POST" action="/logout">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button type="submit">Sign out</button>
+                        </form>
+                    </div>
+                </details>{% endif %}
             </div>
         </div>
     </header>
 
-    <main class="page">
+    <main class="page" id="main" tabindex="-1">
+        {% if served %}<nav class="crumbs" aria-label="Breadcrumb"><a href="/history">Scan history</a>{{ chevron() }}<span aria-current="page">Report</span></nav>{% endif %}
         <div class="page-head">
             <div>
-                <h1>Security report</h1>
-                <p class="report-target">{{ report.target }}</p>
-                <div class="report-meta">
+                <h1><span class="visually-hidden">Security report for </span>{{ report.target }}</h1>
+                <p class="meta">
                     <span>{{ report.timestamp }}</span>
                     <span>{{ 'Demo scan' if report.scan_mode == 'demo' else 'Live scan' }}</span>
                     {% if report.auth_status %}<span>Sign-in: {{ report.auth_status }}</span>{% endif %}
-                </div>
+                </p>
             </div>
             {% if served %}
             <div class="actions">
-                {% if report.posture %}<a href="/api/report/{{ rid }}/waf-rules" class="btn">Firewall rules</a>{% endif %}
-                <a href="/download/{{ rid }}" class="btn" id="downloadBtn">Download JSON</a>
+                <details class="menu">
+                    <summary class="btn">More formats<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+                    <div class="menu-list">
+                        <a href="/download/{{ rid }}" id="downloadBtn">Download JSON</a>
+                        {% if report.posture %}<a href="/api/report/{{ rid }}/waf-rules">Firewall rules</a>{% endif %}
+                    </div>
+                </details>
                 <a href="/download_pdf/{{ rid }}" class="btn btn-primary" id="downloadPdfBtn">Download PDF</a>
             </div>
             {% endif %}
         </div>
 
         {% if report.scan_mode == 'demo' %}
-        <div class="alert alert-warning" data-testid="demo-banner" role="status"><p><strong>Simulated results.</strong> This is a demo scan. Nothing was sent to the target.</p></div>
+        <div class="notice" data-testid="demo-banner" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/></svg><p><strong>Simulated results.</strong> This is a demo scan. Nothing was sent to the target.</p></div>
         {% endif %}
         {% if report.coverage and report.coverage.degraded %}
-        <div class="alert alert-error"><p><strong>This scan is incomplete.</strong> It ran out of time, or some scanners or requests failed, so flaws may be missing.</p></div>
+        <div class="notice alert-error"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.1"/></svg><p><strong>This scan is incomplete.</strong> It ran out of time, or some scanners or requests failed, so flaws may be missing.</p></div>
         {% endif %}
 
-        <section class="card summary" aria-label="Summary">
-            {% if report.posture %}
-            <div class="grade">
-                <span class="grade-letter grade-{{ report.posture.grade[0] | lower }}">{{ report.posture.grade }}</span>
-                <div>
-                    <h2>{{ report.posture.grade_label }}</h2>
-                    <span class="score">Score {{ report.posture.score }} of 100</span>
-                    <p>{{ report.posture.summary }}</p>
-                </div>
-            </div>
-            {% endif %}
-            <div class="counts">
-                <dl>
-                    <div><dt>Findings</dt><dd>{{ summary.total | default(findings | length) }}</dd></div>
-                    {% for level in levels %}
-                    <div><dt>{{ sev(level) }}</dt><dd>{{ summary[level] | default(0) }}</dd></div>
-                    {% endfor %}
-                    <div><dt>Triaged</dt><dd id="summaryTriagedCount">{{ triaged_count | default(0) }}</dd></div>
-                </dl>
-                <div class="dist-bar" aria-hidden="true">
-                    {% for level in levels if summary[level] | default(0) %}<span class="fill-{{ level }}" style="flex: {{ summary[level] }}"></span>{% endfor %}
-                </div>
-            </div>
-        </section>
+        <nav class="tabs" aria-label="Report sections">
+            <a href="#overview" data-tab="overview">Overview</a>
+            <a href="#findings" data-tab="findings">Findings <span class="count">{{ findings | length }}</span></a>
+            {% if report.delta %}<a href="#changes" data-tab="changes">Changes <span class="count">{{ report.delta.summary.new_count + report.delta.summary.fixed_count }}</span></a>{% endif %}
+            <a href="#scanners" data-tab="scanners">Scanners <span class="count">{{ report.scan_results | default([]) | length }}</span></a>
+        </nav>
 
-        {% if report.posture %}
-        <div class="card threat-matrix-grid">
-            {% for threat in report.posture.threat_matrix %}
-            <div class="threat-card">
-                <h3>{{ threat.title }}</h3>
-                <p>{{ threat.description }}</p>
-                {% if threat.count %}
-                <span class="sev {{ 'sev-critical' if threat.status == 'CRITICAL' else 'sev-high' }}">{{ threat.count }} finding{{ '' if threat.count == 1 else 's' }}</span>
-                {% else %}
-                <span class="sev threat-none">None found</span>
+        <section id="overview" class="panel" data-panel aria-label="Overview">
+            <div class="card verdict">
+                {% if report.posture %}
+                {% set verdict = report.posture.summary.split('. ', 1) %}
+                <span class="grade grade-{{ report.posture.grade[0] | lower }}"><span class="visually-hidden">Grade </span><b>{{ report.posture.grade }}</b></span>
+                <div>
+                    <h2>{{ verdict[0] | trim('.') }}</h2>
+                    {% if verdict | length > 1 %}<p>{{ verdict[1] }}</p>{% endif %}
+                    <p class="score">{{ report.posture.grade_label }}, score {{ report.posture.score }} of 100</p>
+                </div>
+                {% endif %}
+                {% if findings %}
+                <div class="split">
+                    <div class="stack" aria-hidden="true">{% for level in levels if summary[level] | default(0) %}<span class="fill-{{ level }}" style="flex: {{ summary[level] }}"></span>{% endfor %}</div>
+                    <ul>
+                        {% for level in levels if summary[level] | default(0) %}
+                        <li><a href="#findings" data-show-severity="{{ level }}">{{ sev(level) }}<b>{{ summary[level] }}</b></a></li>
+                        {% endfor %}
+                    </ul>
+                </div>
                 {% endif %}
             </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+
+            {% if findings %}
+            <div class="columns">
+                <section class="quiet">
+                    <h2>Start with these</h2>
+                    <ul class="rows">
+                        {% for f in findings[:5] %}
+                        <li><a class="row-link" href="#finding-{{ loop.index0 }}">
+                            {{ sev(f.severity) }}
+                            <span class="row-main"><span class="row-title">{{ short(f.title) }}</span><span class="row-sub mono">{{ place(f) }}</span></span>
+                            {{ chevron() }}
+                        </a></li>
+                        {% endfor %}
+                    </ul>
+                    {% if findings | length > 5 %}<a class="all" href="#findings" data-show-severity="all">All {{ findings | length }} findings</a>{% endif %}
+                </section>
+                {% if report.posture %}
+                <section class="quiet">
+                    <h2>What an attacker could do</h2>
+                    <ul class="rows threats">
+                        {% for threat in report.posture.threat_matrix %}
+                        {% set hits = findings | selectattr('danger') | selectattr('danger.category', 'equalto', threat.id) | list | length %}
+                        <li>{% if hits %}<a class="row-link" href="#findings" data-show-danger="{{ threat.id }}" data-danger-title="{{ threat.title }}">{% else %}<div class="row-link">{% endif %}
+                            <span class="row-main"><span class="row-title">{{ threat.title }}</span><span class="row-sub">{{ threat.description }}</span></span>
+                            <span class="amount{{ '' if hits else ' none' }}">{{ hits or 'None' }}{% if hits %}<span class="visually-hidden"> finding{{ '' if hits == 1 else 's' }}</span>{% endif %}</span>
+                        {% if hits %}</a>{% else %}</div>{% endif %}</li>
+                        {% endfor %}
+                    </ul>
+                </section>
+                {% endif %}
+            </div>
+            {% else %}
+            <p class="lede" style="margin-top: 32px;">This scan found nothing. That does not prove the app is safe, only that these scanners saw no flaw.</p>
+            {% endif %}
+
+            {% set coverage = report.coverage | default({}) or {} %}
+            {% if coverage.requests_total %}
+            <p class="covered">The scan sent {{ coverage.requests_total }} requests{% if coverage.crawl and coverage.crawl.pages_visited %} and visited {{ coverage.crawl.pages_visited }} page{{ '' if coverage.crawl.pages_visited == 1 else 's' }}{% endif %}{% if coverage.duration_seconds %} in {{ coverage.duration_seconds | round | int }} seconds{% endif %}.</p>
+            {% endif %}
+        </section>
+
+        <section id="findings" class="panel" data-panel aria-label="Findings">
+            {% if findings %}
+            <div class="filters" id="filterBar">
+                <input type="search" id="findingSearch" class="input" aria-label="Search findings" placeholder="Search findings" autocomplete="off" oninput="filterFindings()">
+                <div class="filter-group" role="group" aria-label="Severity">
+                    <button type="button" class="filter-btn" data-filter-severity="all" aria-pressed="true" onclick="pickSeverity('all')">All <span class="count">{{ findings | length }}</span></button>
+                    {% for level in levels %}
+                    <button type="button" class="filter-btn" data-filter-severity="{{ level }}" aria-pressed="false" onclick="pickSeverity('{{ level }}')">{{ sev(level) }} <span class="count">{{ findings | selectattr('severity') | map(attribute='severity') | map('lower') | select('equalto', level) | list | length }}</span></button>
+                    {% endfor %}
+                </div>
+                <button type="button" class="danger-chip" id="dangerChip" onclick="pickDanger('', '')" hidden><span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                <label for="hideTriagedToggle" class="hide-triaged"><input type="checkbox" id="hideTriagedToggle" class="checkbox" data-testid="hide-triaged-toggle" onchange="filterFindings()"><span>Hide triaged (<span id="summaryTriagedCount">{{ triaged_count | default(0) }}</span>)</span></label>
+            </div>
+
+            <div class="workspace" id="workspace">
+                <nav class="finding-list quiet" id="findingList" aria-label="Findings">
+                    {% for finding in findings %}
+                    {% set level = (finding.severity or 'info') | lower %}
+                    {% if loop.first or level != (findings[loop.index0 - 1].severity or 'info') | lower %}<h3 data-group="{{ level }}">{{ sev(level) }}</h3>{% endif %}
+                    {% set state = finding.triage_state | default('open') or 'open' %}
+                    <a class="finding-row" href="#finding-{{ loop.index0 }}" data-triaged="{{ 'no' if state == 'open' else 'yes' }}">
+                        <span class="row-title">{{ short(finding.title) }}</span>
+                        <span class="row-sub"><span class="mono">{{ place(finding) }}</span><span class="row-state">{{ {'false_positive': 'False positive', 'accepted_risk': 'Accepted risk'}.get(state, '') }}</span></span>
+                    </a>
+                    {% endfor %}
+                    <p class="list-end" id="filterCount" role="status"></p>
+                </nav>
+
+                <div class="card reader" id="reader">
+                    <div class="reader-bar">
+                        <a href="#findings" class="btn btn-small" id="readerBack">All findings</a>
+                        <span id="readerCount" role="status"></span>
+                        <button type="button" class="btn btn-small" id="readerPrev" onclick="stepFinding(-1)">Previous</button>
+                        <button type="button" class="btn btn-small" id="readerNext" onclick="stepFinding(1)">Next</button>
+                    </div>
+                    {% for finding in findings %}
+                    {% set danger = finding.danger or {} %}
+                    {% set state = finding.triage_state | default('open') or 'open' %}
+                    {% set proof = finding.evidence or finding.raw_output %}
+                    <article class="finding" id="finding-{{ loop.index0 }}" data-finding-id="{{ finding.id }}" data-triage-state="{{ state }}" data-triaged="{{ 'no' if state == 'open' else 'yes' }}" data-severity="{{ (finding.severity or 'info') | lower }}" data-danger="{{ danger.category or '' }}" data-tool="{{ scanner(finding.tool_name) | lower }}" data-confidence="{{ (finding.confidence or 'medium') | lower }}" data-title="{{ (finding.title or '') | lower }}" data-place="{{ place(finding) | lower }}" data-triage-note="{{ finding.triage_note | default('') }}" aria-labelledby="finding-{{ loop.index0 }}-title">
+                        <div class="finding-top">{{ sev(finding.severity) }}<span>{{ (finding.confidence or 'medium') | capitalize }} confidence</span></div>
+                        <h2 id="finding-{{ loop.index0 }}-title">{{ finding.title }}</h2>
+
+                        <div class="triage" data-testid="finding-triage">
+                            <label for="triage-select-{{ loop.index0 }}">Status</label>
+                            <select id="triage-select-{{ loop.index0 }}" class="input triage-select" onchange="handleTriageChange(this, this.value)" {% if not served %}disabled{% endif %}>
+                                {% for value, text in [('open', 'Open'), ('false_positive', 'False positive'), ('accepted_risk', 'Accepted risk')] %}
+                                <option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ text }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if served %}<button type="button" class="btn btn-small btn-triage-note" onclick="openNote(this)">{{ 'Edit note' if finding.triage_note else 'Add note' }}</button>{% endif %}
+                            <span class="triage-note-preview" role="status">{{ finding.triage_note | default('') }}</span>
+                        </div>
+                        {% if served %}
+                        <div class="note-form" hidden>
+                            <label for="triage-note-{{ loop.index0 }}" class="field-label">Why this finding has this status</label>
+                            <textarea id="triage-note-{{ loop.index0 }}" class="input" maxlength="500"></textarea>
+                            <div class="actions"><span class="hint">Up to 500 characters</span><span class="actions"><button type="button" class="btn btn-small" onclick="closeNote(this)">Cancel</button><button type="button" class="btn btn-small btn-primary" onclick="saveNote(this)">Save note</button></span></div>
+                        </div>
+                        {% endif %}
+
+                        {% if danger.headline %}
+                        <div class="part">
+                            <h3>What it means</h3>
+                            <p><strong>{{ danger.headline }}.</strong> {{ danger.what_attacker_can_do }}</p>
+                            {% if danger.business_impact %}<p>Impact: {{ danger.business_impact }}</p>{% endif %}
+                        </div>
+                        {% endif %}
+
+                        <div class="part">
+                            <h3>{{ 'Proof' if proof else 'Where' }}</h3>
+                            <div class="proof">
+                                <div class="proof-line">{{ place(finding) }}{% if finding.param %}<span>{{ finding.param }}</span>{% endif %}</div>
+                                {% if proof %}<pre class="code" tabindex="0" aria-label="What the server answered">{{ (proof | string)[:1000] }}</pre>{% endif %}
+                            </div>
+                        </div>
+
+                        <div class="part">
+                            <h3>How to fix it</h3>
+                            <p class="long">{{ danger.how_to_fix or finding.remediation or 'There is no ready-made advice for this one.' }}</p>
+                            <div class="code-slot"></div>
+                        </div>
+
+                        <details class="fold technical">
+                            <summary>{{ chevron() }}Technical details</summary>
+                            {% if finding.description %}<div class="part"><h3>What the scanner saw</h3><p class="long">{{ finding.description }}</p></div>{% endif %}
+                            {% if finding.remediation and danger.how_to_fix %}<div class="part"><h3>Advice from the scanner</h3><p class="long">{{ finding.remediation }}</p></div>{% endif %}
+                            <dl class="detail-list">
+                                {% for label, value in [('Finding', finding.id), ('Address', address(finding)), ('Scanner', scanner(finding.tool_name)), ('OWASP', finding.owasp_tag), ('CWE', finding.cwe_id), ('PCI DSS', finding.pci_dss), ('CVE', finding.cve_id), ('CVSS', finding.cvss_score)] if value and value | string | trim %}
+                                <dt>{{ label }}</dt><dd>{{ value }}</dd>
+                                {% endfor %}
+                                {% for url in finding.references or [] if (url | string | lower)[:7] == 'http://' or (url | string | lower)[:8] == 'https://' %}
+                                <dt>{{ 'References' if loop.first }}</dt><dd><a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }}</a></dd>
+                                {% endfor %}
+                            </dl>
+                        </details>
+                    </article>
+                    {% endfor %}
+                    <p class="empty" id="noMatches" hidden>No finding matches these filters. <button type="button" class="btn btn-small" onclick="clearFilters()">Clear filters</button></p>
+                </div>
+            </div>
+            {% else %}
+            <p class="lede">This scan found nothing. That does not prove the app is safe, only that these scanners saw no flaw.</p>
+            {% endif %}
+        </section>
 
         {% if report.delta %}
-        <section class="section">
-            <h2>Since the last scan</h2>
-            <div class="card figures">
-                <div class="figure"><span class="figure-label">New</span><span class="figure-value">{{ report.delta.summary.new_count }}</span></div>
-                <div class="figure"><span class="figure-label">Fixed</span><span class="figure-value">{{ report.delta.summary.fixed_count }}</span></div>
-                <div class="figure"><span class="figure-label">Unchanged</span><span class="figure-value">{{ report.delta.summary.unchanged_count }}</span></div>
+        <section id="changes" class="panel quiet" data-panel aria-label="Changes">
+            <h2>Since the earlier scan</h2>
+            <p class="lede">{{ report.delta.summary.new_count }} new, {{ report.delta.summary.fixed_count }} fixed and {{ report.delta.summary.unchanged_count }} unchanged.</p>
+            <div class="changes">
+                {% for heading, items, nothing in [('New', report.delta.new_issues, 'Nothing new.'), ('Fixed', report.delta.fixed_issues, 'Nothing was fixed.')] %}
+                <section>
+                    <h3>{{ heading }}</h3>
+                    {% if items %}<ul class="rows">{% for f in items %}<li><span>{{ f.title }}</span>{{ sev(f.severity) }}</li>{% endfor %}</ul>
+                    {% else %}<p class="lede">{{ nothing }}</p>{% endif %}
+                </section>
+                {% endfor %}
             </div>
-            {% for heading, items in [('New findings', report.delta.new_issues), ('Fixed findings', report.delta.fixed_issues)] if items %}
-            <div class="card change-list">
-                <div class="card-head"><h3>{{ heading }}</h3></div>
-                <ul>{% for f in items %}<li><span>{{ f.title }}</span>{{ sev(f.severity) }}</li>{% endfor %}</ul>
-            </div>
-            {% endfor %}
         </section>
         {% endif %}
 
-        <section class="section">
-            <h2>All findings</h2>
-            {% if findings %}
-            <div class="card table-wrap">
-                <table class="table findings-table">
-                    <thead><tr><th>Severity</th><th>Finding</th><th>Confidence</th><th>Address</th><th>Scanner</th><th>OWASP</th></tr></thead>
-                    <tbody>
-                        {% for f in findings[:50] %}
-                        <tr>
-                            <td>{{ sev(f.severity) }}</td>
-                            <td>{{ f.title }}</td>
-                            <td>{{ (f.confidence or 'medium') | capitalize }}</td>
-                            <td class="mono">{{ place(f) }}</td>
-                            <td>{{ scanner(f.tool_name) }}</td>
-                            <td>{{ f.owasp_tag or '–' }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% if findings | length > 50 %}<p class="hint">The first 50 are listed here. All {{ findings | length }} are below.</p>{% endif %}
-            {% else %}
-            <div class="card empty">This scan found nothing. That does not prove the app is safe, only that these scanners saw no flaw.</div>
-            {% endif %}
-        </section>
-
-        <section class="section">
-            <h2>Details and fixes</h2>
-            <div class="findings-head">
-                <p>Open a finding for its evidence, code to fix it and a ready-made ticket</p>
-                <div class="segmented view-switch">
-                    <button type="button" class="active" id="btnViewBusiness" aria-pressed="true" onclick="setViewMode('business')">Plain language</button>
-                    <button type="button" id="btnViewTech" aria-pressed="false" onclick="setViewMode('technical')">Technical</button>
-                </div>
-            </div>
-
-            <div class="card findings-tools" id="filterBar">
-                <div class="filter-group" role="group" aria-label="Severity">
-                    <button type="button" class="filter-btn active" data-filter-severity="all" aria-pressed="true" onclick="pickSeverity(this)">All <span class="count">{{ findings | length }}</span></button>
-                    {% for level in levels %}
-                    <button type="button" class="filter-btn" data-filter-severity="{{ level }}" aria-pressed="false" onclick="pickSeverity(this)">{{ sev(level) }} <span class="count">{{ findings | selectattr('severity') | map(attribute='severity') | map('lower') | select('equalto', level) | list | length }}</span></button>
-                    {% endfor %}
-                </div>
-                <input type="text" id="findingSearch" class="input" aria-label="Search findings" placeholder="Search by name or scanner" oninput="filterFindings()">
-                <label for="hideTriagedToggle" class="hide-triaged"><input type="checkbox" id="hideTriagedToggle" class="checkbox" data-testid="hide-triaged-toggle" onchange="filterFindings()"><span>Hide triaged</span></label>
-                <span id="filterCount" role="status"></span>
-            </div>
-
-            <div id="findingList" data-view="business">
-            {% for finding in findings %}
-            {% set state = finding.triage_state | default('open') or 'open' %}
-            <article class="card finding-card" data-finding-id="{{ finding.id }}" data-triage-state="{{ state }}" data-triaged="{{ 'no' if state == 'open' else 'yes' }}" data-index="{{ loop.index0 }}" data-severity="{{ (finding.severity or 'info') | lower }}" data-tool="{{ scanner(finding.tool_name) | lower }}" data-confidence="{{ (finding.confidence or 'medium') | lower }}" data-title="{{ (finding.title or '') | lower }}" data-triage-note="{{ finding.triage_note | default('') }}" onclick="openFindingModal({{ loop.index0 }})">
-                <div class="finding-header">
-                    <button type="button" class="finding-title" aria-haspopup="dialog">{{ finding.title }}</button>
-                    <div class="finding-side"><span class="confidence">{{ (finding.confidence or 'medium') | capitalize }} confidence</span>{{ sev(finding.severity) }}</div>
-                </div>
-
-                {% if finding.danger %}
-                <div class="plain-danger-box view-business-block">
-                    <p><strong>{{ finding.danger.headline }}.</strong> {{ finding.danger.what_attacker_can_do }}</p>
-                    <div class="facts"><span>Impact: {{ finding.danger.business_impact }}</span></div>
-                </div>
-                {% endif %}
-
-                <div class="view-tech-block">
-                    <div class="facts">
-                        <span class="mono">{{ finding.id }}</span>
-                        <span class="mono">{{ place(finding) }}</span>
-                        {% if finding.cve_id %}<span class="mono">{{ finding.cve_id }}</span>{% endif %}
-                        {% if finding.cvss_score %}<span>CVSS {{ finding.cvss_score }}</span>{% endif %}
-                        {% if finding.owasp_tag %}<span>{{ finding.owasp_tag }}</span>{% endif %}
-                        <span>{{ scanner(finding.tool_name) }}</span>
-                    </div>
-                    <p class="finding-desc">{{ finding.description }}</p>
-                </div>
-
-                {% if finding.danger %}
-                <div class="finding-remediation view-business-block"><h3>How to fix it</h3><p>{{ finding.danger.how_to_fix }}</p></div>
-                {% endif %}
-                {% if finding.remediation %}
-                <div class="finding-remediation view-tech-block"><h3>How to fix it</h3><p>{{ finding.remediation }}</p></div>
-                {% endif %}
-
-                <div class="finding-triage-bar" data-testid="finding-triage" onclick="event.stopPropagation()">
-                    <label for="triage-select-{{ loop.index0 }}">Status<span class="visually-hidden"> of {{ finding.title }}</span></label>
-                    <select id="triage-select-{{ loop.index0 }}" class="input triage-select" onchange="handleTriageChange(this, this.value)" {% if not served %}disabled{% endif %}>
-                        {% for value, text in [('open', 'Open'), ('false_positive', 'False positive'), ('accepted_risk', 'Accepted risk')] %}
-                        <option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ text }}</option>
-                        {% endfor %}
-                    </select>
-                    {% if served %}<button type="button" class="btn btn-triage-note" onclick="openNoteModal(this)">{{ 'Edit note' if finding.triage_note else 'Add note' }}</button>{% endif %}
-                    <span class="triage-note-preview" role="status">{{ finding.triage_note | default('') }}</span>
-                </div>
-            </article>
+        <section id="scanners" class="panel quiet" data-panel aria-label="Scanners">
+            {% set quiet = [] %}
+            {% set counted = [] %}
+            {% for scan in report.scan_results | default([]) %}
+            {% set n = (scan.findings or []) | length %}
+            {% if n or scan.raw_output %}{% set _ = counted.append({'n': n, 'scan': scan}) %}{% else %}{% set _ = quiet.append(scanner(scan.tool_name) | string) %}{% endif %}
             {% endfor %}
-            </div>
-            <div class="card empty" id="noMatches" hidden>No finding matches these filters.</div>
-        </section>
-
-        <section class="section">
-            <h2>Scanner output</h2>
-            <div class="card">
-                {% for scan in report.scan_results | default([]) %}
-                {% set n = (scan.findings or []) | length %}
-                <div class="appendix-card">
-                    <div class="appendix-header"><h3>{{ scanner(scan.tool_name) }}</h3><span>{{ n }} finding{{ '' if n == 1 else 's' }}</span></div>
-                    {% if scan.raw_output %}<details class="raw"><summary>Raw output</summary><pre class="raw-output">{{ scan.raw_output[:2000] }}</pre></details>{% endif %}
-                </div>
-                {% else %}
-                <p class="empty">No scanner output was saved.</p>
+            <h2>What each scanner reported</h2>
+            <p class="lede">Counted before duplicates are merged, so the numbers can be higher than the list of findings.</p>
+            <ul class="rows outputs">
+                {% for item in counted | sort(attribute='n', reverse=true) %}
+                {% set amount = item.n ~ ' finding' ~ ('' if item.n == 1 else 's') %}
+                <li>{% if item.scan.raw_output %}<details class="fold"><summary>{{ chevron() }}{{ scanner(item.scan.tool_name) }}<span class="amount">{{ amount }}</span></summary><pre class="code" tabindex="0" aria-label="Raw output">{{ item.scan.raw_output[:2000] }}</pre></details>
+                {% else %}<div class="plain">{{ scanner(item.scan.tool_name) }}<span class="amount">{{ amount }}</span></div>{% endif %}</li>
                 {% endfor %}
-            </div>
+            </ul>
+            {% if quiet %}<p class="covered">Found nothing: {{ quiet | join(', ') }}.</p>{% endif %}
+            {% if not counted and not quiet %}<p class="lede">No scanner output was saved.</p>{% endif %}
         </section>
 
         <footer class="page-foot">Made by AutoSecAudit on {{ report.timestamp }}. Only scan apps you own or have permission to test.</footer>
     </main>
 
-    <div id="findingModal" class="modal" hidden>
-        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
-            <div class="modal-head">
-                <div>
-                    <h2 id="modalTitle"></h2>
-                    <div class="facts"><span id="modalSeverity" class="sev"></span><span id="modalConfidence"></span></div>
-                    <div class="facts" id="modalTags"></div>
+    {#- One code panel, moved into the finding that is open -#}
+    <template id="codeTemplate">
+        <div class="code-panel">
+            <div class="code-head">
+                <div class="code-tab-nav" role="group" aria-label="Code for">
+                    <button type="button" class="code-tab-btn" data-tab="nodejs">Node.js</button>
+                    <button type="button" class="code-tab-btn" data-tab="python">Python</button>
+                    <button type="button" class="code-tab-btn" data-tab="nginx">Nginx</button>
+                    <button type="button" class="code-tab-btn" data-tab="waf">Firewall rule</button>
                 </div>
-                <button type="button" class="btn btn-quiet btn-icon" onclick="closeFindingModal()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                <button type="button" class="btn btn-small" data-copy="code">Copy code</button>
             </div>
-            <div class="modal-body">
-                <div id="modalDangerBox">
-                    <h3 id="modalDangerHeadline"></h3>
-                    <p id="modalDangerAttacker"></p>
-                    <div class="facts"></div>
-                </div>
-                <div id="modalFixBox"><h3>How to fix it</h3><p id="modalFix"></p>
-                </div>
-                <div><h3>What the scanner saw</h3><p id="modalDesc"></p></div>
-                <div id="modalRawSection"><h3>Evidence</h3><pre id="modalRaw" class="raw-output"></pre></div>
-                <div id="modalRemedSection">
-                    <div class="code-head">
-                        <h3>Code to fix it</h3>
-                        <div class="actions">
-                            <button type="button" class="btn" id="btnCopyRecipe" onclick="copyCurrentRecipe()">Copy code</button>
-                            <button type="button" class="btn" id="btnCopyTicket" onclick="copyDevTicket()">Copy ticket</button>
-                            <button type="button" class="btn" id="btnCopyPrompt" onclick="copyAiPrompt()">Copy prompt for AI</button>
-                        </div>
-                    </div>
-                    <div class="code-tab-nav">
-                        <button type="button" class="code-tab-btn active" data-tab="nodejs" onclick="switchCodeTab('nodejs')">Node.js</button>
-                        <button type="button" class="code-tab-btn" data-tab="python" onclick="switchCodeTab('python')">Python</button>
-                        <button type="button" class="code-tab-btn" data-tab="nginx" onclick="switchCodeTab('nginx')">Nginx</button>
-                        <button type="button" class="code-tab-btn" data-tab="waf" onclick="switchCodeTab('waf')">Firewall rule</button>
-                    </div>
-                    <pre id="modalRecipeCode" class="raw-output"></pre>
-                </div>
-                <div id="modalRefsSection"><h3>References</h3><ul id="modalRefs" class="refs"></ul></div>
-            </div>
-            <div class="modal-foot">
-                <button type="button" class="btn" id="modalPrev" onclick="navigateFinding(-1)">Previous</button>
-                <span id="modalCounter"></span>
-                <button type="button" class="btn" id="modalNext" onclick="navigateFinding(1)">Next</button>
+            <pre class="code" tabindex="0" aria-label="Code to fix it"></pre>
+            <div class="actions">
+                <button type="button" class="btn btn-small" data-copy="prompt">Copy prompt for AI</button>
+                <button type="button" class="btn btn-small" data-copy="ticket">Copy ticket</button>
             </div>
         </div>
-    </div>
-
-    <div id="triageNoteModal" class="modal" hidden>
-        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="noteTitle" tabindex="-1">
-            <div class="modal-head"><h2 id="noteTitle">Note</h2></div>
-            <div class="modal-body">
-                <input type="hidden" id="currentNoteFindingId" value="">
-                <div class="field">
-                    <label for="triageNoteText">Why this finding has this status</label>
-                    <textarea id="triageNoteText" class="input" maxlength="500" oninput="updateNoteCharCount()"></textarea>
-                    <span id="noteCharCount" class="hint"></span>
-                </div>
-            </div>
-            <div class="modal-foot">
-                <button type="button" class="btn" onclick="closeNoteModal()">Cancel</button>
-                <button type="button" class="btn btn-primary" onclick="saveNoteModal()">Save note</button>
-            </div>
-        </div>
-    </div>
+    </template>
 
     <script>{{ theme_js | default('') }}</script>
-    {% if served %}<script>{{ matrix_js | default('') }}</script>{% endif %}
+    <script>{{ field_js | default('') }}</script>
     <script>
         var reportId = {{ rid | tojson }};
         var findingsData = [
             {% for finding in findings %}
             {
                 "title": {{ (finding.title or '') | tojson }},
-                "severity": {{ (finding.severity or 'INFO') | tojson }},
-                "confidence": {{ (finding.confidence or 'medium') | tojson }},
-                "id": {{ (finding.id or '') | tojson }},
-                "address": {{ ((finding.host or '') ~ (':' ~ finding.port if finding.port else '')) | tojson }},
-                "tool_name": {{ scanner_names.get(finding.tool_name, finding.tool_name or 'Unknown') | tojson }},
-                "owasp_tag": {{ (finding.owasp_tag or '') | tojson }},
-                "cve_id": {{ (finding.cve_id or '') | tojson }},
-                "cvss_score": {{ (finding.cvss_score or '') | tojson }},
+                "address": {{ (address(finding) | string ~ ', ' ~ place(finding) | string) | tojson }},
                 "description": {{ (finding.description or '') | tojson }},
-                "references": {{ (finding.references or []) | tojson }},
                 "remediation": {{ (finding.remediation or '') | tojson }},
                 "danger": {{ (finding.danger or {}) | tojson }},
                 "recipes": {{ (finding.recipes or {}) | tojson }},
-                "dev_ticket": {{ (finding.dev_ticket or '') | tojson }},
-                "raw_output": {{ ((finding.raw_output or '')[:1000]) | tojson }}
+                "dev_ticket": {{ (finding.dev_ticket or '') | tojson }}
             }{{ ',' if not loop.last }}
             {% endfor %}
         ];
-        var currentFindingIndex = 0, currentRecipeFramework = 'nodejs', openedFrom = null;
+
+        /* The address decides what is on screen: #overview, #findings, #finding-3, #changes, #scanners.
+           So the back button works, and a link to one finding can be sent to someone. */
+        var articles = Array.from(document.querySelectorAll('.finding')), rows = Array.from(document.querySelectorAll('.finding-row'));
+        var wide = window.matchMedia('(min-width: 1001px)'), current = -1, codeTab = 'nodejs', severity = 'all', danger = '', codePanel = null;
 
         function byId(id) { return document.getElementById(id); }
-        function setText(id, text) { byId(id).textContent = text; }
-        function csrfToken() { return document.querySelector('meta[name="csrf-token"]').content; }
+        function visible() { return rows.map(function (row, i) { return row.hidden ? -1 : i; }).filter(function (i) { return i >= 0; }); }
 
-        /* Findings carry text from the scanned app, so it only ever goes in as text, never as HTML. */
-        function fill(parent, texts) {
-            parent.textContent = '';
-            texts.filter(Boolean).forEach(function (text) {
-                var span = document.createElement('span');
-                span.textContent = text;
-                parent.appendChild(span);
+        function route(event) {
+            var name = location.hash.slice(1) || 'overview', match = /^finding-(\d+)$/.exec(name), index = match ? +match[1] : -1;
+            if (match && !articles[index]) name = 'findings';
+            var panel = byId(match ? 'findings' : name);
+            if (!panel || !panel.hasAttribute('data-panel')) panel = byId('overview');
+            document.querySelectorAll('[data-panel]').forEach(function (p) { p.classList.toggle('open', p === panel); });
+            document.querySelectorAll('[data-tab]').forEach(function (tab) {
+                if (tab.dataset.tab === panel.id) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
             });
+            if (panel.id === 'findings' && articles.length) {
+                if (index >= 0) {
+                    if (rows[index].hidden) clearFilters();
+                    openFinding(index);
+                } else if (wide.matches) openFinding(visible().indexOf(current) >= 0 ? current : visible()[0]);
+                panel.classList.toggle('reading', index >= 0);
+            }
+            if (!event) { if (!match) window.scrollTo(0, 0); return; }
+            // keep the place in the page, but never leave the reader below its own start
+            var reader = byId('reader');
+            if (index >= 0 && reader.getBoundingClientRect().top < 0) reader.scrollIntoView();
+            else if (index >= 0 && !wide.matches) window.scrollTo(0, 0);
         }
 
-        function setViewMode(mode) {
-            byId('findingList').setAttribute('data-view', mode);
-            [['btnViewBusiness', 'business'], ['btnViewTech', 'technical']].forEach(function (pair) {
-                byId(pair[0]).classList.toggle('active', pair[1] === mode);
-                byId(pair[0]).setAttribute('aria-pressed', pair[1] === mode);
+        function openFinding(index) {
+            if (index === undefined) index = -1;
+            articles.forEach(function (a, i) { a.classList.toggle('open', i === index); });
+            rows.forEach(function (row, i) { if (i === index) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current'); });
+            current = index;
+            var shown = visible(), at = shown.indexOf(index);
+            byId('readerCount').textContent = index < 0 ? '' : (at + 1) + ' of ' + shown.length;
+            byId('readerPrev').disabled = at <= 0;
+            byId('readerNext').disabled = index < 0 || at === shown.length - 1;
+            if (index < 0) return;
+            keepInView(rows[index]);
+            articles[index].querySelector('.code-slot').append(codePanel);
+            showCode(codeTab);
+        }
+
+        /* Scroll the list, not the page */
+        function keepInView(row) {
+            var list = byId('findingList'), box = row.getBoundingClientRect(), frame = list.getBoundingClientRect();
+            if (!wide.matches) return;
+            if (box.top < frame.top + 44) list.scrollTop -= frame.top + 44 - box.top;
+            else if (box.bottom > frame.bottom) list.scrollTop += box.bottom - frame.bottom + 8;
+        }
+
+        function stepFinding(delta) {
+            var shown = visible(), next = shown[shown.indexOf(current) + delta];
+            if (next !== undefined) location.hash = 'finding-' + next;
+        }
+
+        function filterFindings() {
+            var search = byId('findingSearch').value.trim().toLowerCase(), hideTriaged = byId('hideTriagedToggle').checked, seen = {};
+            articles.forEach(function (article, i) {
+                var d = article.dataset;
+                var matchSev = severity === 'all' || d.severity === severity;
+                var matchSearch = !search || [d.title, d.tool, d.place].some(function (text) { return text.indexOf(search) >= 0; });
+                rows[i].hidden = !(matchSev && matchSearch && (!danger || d.danger === danger) && !(hideTriaged && d.triaged === 'yes'));
+                if (!rows[i].hidden) seen[d.severity] = true;
             });
+            document.querySelectorAll('[data-group]').forEach(function (group) { group.hidden = !seen[group.dataset.group]; });
+            var shown = visible();
+            byId('filterCount').textContent = shown.length === articles.length ? '' : shown.length + ' of ' + articles.length + ' findings shown';
+            byId('noMatches').hidden = shown.length > 0;
+            if (byId('findings').classList.contains('open') && wide.matches) openFinding(shown.indexOf(current) >= 0 ? current : shown[0]);
+            else if (current >= 0) openFinding(current);
         }
 
-        function openFindingModal(index) {
-            var f = findingsData[index], danger = f.danger || {}, modal = byId('findingModal');
-            if (modal.hidden) openedFrom = document.activeElement;
-            currentFindingIndex = index;
-            setText('modalTitle', f.title);
-            setText('modalSeverity', f.severity.charAt(0).toUpperCase() + f.severity.slice(1).toLowerCase());
-            byId('modalSeverity').className = 'sev sev-' + f.severity.toLowerCase();
-            setText('modalConfidence', f.confidence.charAt(0).toUpperCase() + f.confidence.slice(1).toLowerCase() + ' confidence');
-            fill(byId('modalTags'), [f.id, f.address, f.cve_id, f.cvss_score && 'CVSS ' + f.cvss_score, f.owasp_tag, f.tool_name]);
+        function pickSeverity(level) {
+            severity = level;
+            document.querySelectorAll('.filter-btn').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.filterSeverity === level); });
+            filterFindings();
+        }
 
-            byId('modalDangerBox').hidden = !danger.headline;
-            setText('modalDangerHeadline', danger.headline || '');
-            setText('modalDangerAttacker', danger.what_attacker_can_do || '');
-            fill(byId('modalDangerBox').querySelector('.facts'), [danger.business_impact && 'Impact: ' + danger.business_impact]);
-            byId('modalFixBox').hidden = !danger.how_to_fix;
-            setText('modalFix', danger.how_to_fix || '');
-            setText('modalDesc', f.description);
-            switchCodeTab(currentRecipeFramework);
+        function pickDanger(id, title) {
+            danger = id;
+            byId('dangerChip').hidden = !id;
+            byId('dangerChip').firstElementChild.textContent = title;
+            byId('dangerChip').setAttribute('aria-label', 'Remove the filter ' + title);
+            filterFindings();
+        }
 
-            var links = f.references.filter(function (r) { return /^https?:\/\//i.test(r); });
-            byId('modalRefsSection').hidden = !links.length;
-            byId('modalRefs').textContent = '';
-            links.forEach(function (url) {
-                var item = document.createElement('li'), link = document.createElement('a');
-                link.href = url; link.textContent = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-                item.appendChild(link);
-                byId('modalRefs').appendChild(item);
+        function clearFilters() {
+            byId('findingSearch').value = '';
+            byId('hideTriagedToggle').checked = false;
+            danger = '';
+            byId('dangerChip').hidden = true;
+            pickSeverity('all');
+        }
+
+        function showCode(tab) {
+            var f = findingsData[current];
+            codeTab = tab;
+            codePanel.querySelectorAll('.code-tab-btn').forEach(function (b) {
+                b.classList.toggle('active', b.dataset.tab === tab);
+                b.setAttribute('aria-pressed', b.dataset.tab === tab);
             });
-
-            byId('modalRawSection').hidden = !f.raw_output;
-            setText('modalRaw', f.raw_output);
-            setText('modalCounter', (index + 1) + ' of ' + findingsData.length);
-            byId('modalPrev').disabled = index === 0;
-            byId('modalNext').disabled = index === findingsData.length - 1;
-            showModal(modal);
+            codePanel.querySelector('.code').textContent = f.recipes[tab] || f.remediation || 'There is no ready-made code for this one.';
         }
 
-        function showModal(modal) {
-            modal.hidden = false;
-            modal.scrollTop = 0;
-            document.body.style.overflow = 'hidden';
-            modal.querySelector('.modal-content').focus({ preventScroll: true });
+        function copyFor(kind) {
+            var f = findingsData[current], d = f.danger || {};
+            if (kind === 'code') return codePanel.querySelector('.code').textContent;
+            if (kind === 'ticket') return f.dev_ticket || f.title + '\n' + f.description;
+            return ['Fix this security flaw in my project.', 'Finding: ' + f.title, 'Where: ' + f.address,
+                'What is wrong: ' + (d.what_is_broken || f.description), 'How to fix it: ' + (d.how_to_fix || f.remediation),
+                'Find the code that handles this address and change only what is needed. If the AutoSecAudit tools are connected, run autosec_verify_fix afterwards.'
+            ].join('\n');
         }
 
-        function hideModal(modal) {
-            if (modal.hidden) return;
-            modal.hidden = true;
-            document.body.style.overflow = '';
-            if (openedFrom) openedFrom.focus({ preventScroll: true });
-        }
-
-        function closeFindingModal() { hideModal(byId('findingModal')); }
-        function closeNoteModal() { hideModal(byId('triageNoteModal')); }
-
-        function navigateFinding(delta) {
-            var next = currentFindingIndex + delta;
-            if (next >= 0 && next < findingsData.length) openFindingModal(next);
-        }
-
-        function switchCodeTab(framework) {
-            var f = findingsData[currentFindingIndex];
-            currentRecipeFramework = framework;
-            document.querySelectorAll('.code-tab-btn').forEach(function (tab) {
-                tab.classList.toggle('active', tab.dataset.tab === framework);
-                tab.setAttribute('aria-pressed', tab.dataset.tab === framework);
-            });
-            setText('modalRecipeCode', f.recipes[framework] || f.remediation || 'There is no ready-made fix for this one.');
-        }
-
-        function copyText(text, buttonId) {
-            var button = byId(buttonId), label = button.dataset.label || button.textContent;
+        function copyText(text, button) {
+            var label = button.dataset.label || button.textContent;
             button.dataset.label = label;
             function show(message) { button.textContent = message; setTimeout(function () { button.textContent = label; }, 1800); }
             if (!navigator.clipboard) return show('Select and copy it');
             navigator.clipboard.writeText(text).then(function () { show('Copied'); }, function () { show('Copy failed'); });
         }
-        function copyCurrentRecipe() { copyText(byId('modalRecipeCode').textContent, 'btnCopyRecipe'); }
-        function copyDevTicket() {
-            var f = findingsData[currentFindingIndex];
-            copyText(f.dev_ticket || f.title + '\n' + f.description, 'btnCopyTicket');
+
+        /* Status and note */
+        function handleTriageChange(select, state) {
+            var article = select.closest('.finding');
+            saveTriage(article, state, article.dataset.triageNote || '');
+        }
+        function openNote(button) {
+            var article = button.closest('.finding'), box = article.querySelector('.note-form'), text = box.querySelector('textarea');
+            text.value = article.dataset.triageNote || '';
+            box.hidden = false;
+            text.focus();
+        }
+        function closeNote(inside) {
+            var article = inside.closest('.finding');
+            article.querySelector('.note-form').hidden = true;
+            article.querySelector('.btn-triage-note').focus();
+        }
+        function saveNote(button) {
+            var article = button.closest('.finding');
+            saveTriage(article, article.dataset.triageState, article.querySelector('textarea').value.slice(0, 500));
+            closeNote(button);
         }
 
-        function copyAiPrompt() {
-            var f = findingsData[currentFindingIndex], danger = f.danger || {};
-            copyText(['Fix this security flaw in my project.', 'Finding: ' + f.title, 'Where: ' + f.address,
-                'What is wrong: ' + (danger.what_is_broken || f.description), 'How to fix it: ' + (danger.how_to_fix || f.remediation),
-                'Find the code that handles this address and change only what is needed. If the AutoSecAudit tools are connected, run autosec_verify_fix afterwards.'
-            ].join('\n'), 'btnCopyPrompt');
-        }
-
-        document.addEventListener('keydown', function (e) {
-            var open = [byId('triageNoteModal'), byId('findingModal')].filter(function (m) { return !m.hidden; })[0];
-            if (!open) return;
-            if (e.key === 'Escape') return hideModal(open);
-            if (e.key !== 'Tab') return;
-            var stops = Array.from(open.querySelectorAll('button:not(:disabled), a[href], textarea')).filter(function (el) { return el.offsetParent; });
-            var first = stops[0], last = stops[stops.length - 1], inside = stops.indexOf(document.activeElement) >= 0;
-            if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
-            else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
-        });
-        document.querySelectorAll('.modal').forEach(function (modal) {
-            modal.addEventListener('mousedown', function (e) { if (e.target === this) hideModal(modal); });
-        });
-
-        function pickSeverity(button) {
-            document.querySelectorAll('.filter-btn').forEach(function (other) {
-                other.classList.toggle('active', other === button);
-                other.setAttribute('aria-pressed', other === button);
-            });
-            filterFindings();
-        }
-
-        function filterFindings() {
-            var severity = document.querySelector('.filter-btn.active').dataset.filterSeverity;
-            var search = byId('findingSearch').value.trim().toLowerCase(), hideTriaged = byId('hideTriagedToggle').checked;
-            var cards = document.querySelectorAll('.finding-card'), shown = 0;
-            cards.forEach(function (card) {
-                var matchSev = severity === 'all' || card.dataset.severity === severity;
-                var matchSearch = !search || card.dataset.title.indexOf(search) >= 0 || card.dataset.tool.indexOf(search) >= 0;
-                var match = matchSev && matchSearch && !(hideTriaged && card.dataset.triaged === 'yes');
-                card.style.display = match ? '' : 'none';
-                if (match) shown += 1;
-            });
-            setText('filterCount', shown + ' of ' + cards.length + ' shown');
-            byId('noMatches').hidden = shown > 0 || !cards.length;
-        }
-        filterFindings();
-
-        function cardFor(findingId) { return document.querySelector('.finding-card[data-finding-id="' + CSS.escape(findingId) + '"]'); }
-
-        function handleTriageChange(el, state) {
-            var card = el.closest('.finding-card');
-            saveTriage(card.dataset.findingId, state, card.dataset.triageNote || '');
-        }
-
-        function saveTriage(findingId, state, note) {
-            var card = cardFor(findingId);
+        function saveTriage(article, state, note) {
             fetch('/report/' + encodeURIComponent(reportId) + '/triage', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-                body: JSON.stringify({ finding_id: findingId, state: state, note: note })
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content },
+                body: JSON.stringify({ finding_id: article.dataset.findingId, state: state, note: note })
             }).then(function (res) {
                 return res.json().then(function (data) {
                     if (!res.ok) throw new Error(data.error);
                     return data;
                 });
             }).then(function (data) {
-                card.dataset.triageState = data.state;
-                card.dataset.triaged = data.state === 'open' ? 'no' : 'yes';
-                card.dataset.triageNote = data.note || '';
-                card.querySelector('.triage-select').value = data.state;
-                card.querySelector('.triage-note-preview').textContent = data.note || '';
-                card.querySelector('.btn-triage-note').textContent = data.note ? 'Edit note' : 'Add note';
-                setText('summaryTriagedCount', document.querySelectorAll('.finding-card[data-triaged="yes"]').length);
+                var select = article.querySelector('.triage-select'), row = rows[articles.indexOf(article)];
+                article.dataset.triageState = data.state;
+                article.dataset.triaged = row.dataset.triaged = data.state === 'open' ? 'no' : 'yes';
+                article.dataset.triageNote = data.note || '';
+                select.value = data.state;
+                row.querySelector('.row-state').textContent = data.state === 'open' ? '' : select.selectedOptions[0].textContent;
+                article.querySelector('.triage-note-preview').textContent = data.note || '';
+                article.querySelector('.btn-triage-note').textContent = data.note ? 'Edit note' : 'Add note';
+                byId('summaryTriagedCount').textContent = document.querySelectorAll('.finding[data-triaged="yes"]').length;
                 filterFindings();
             }).catch(function () {
-                card.querySelector('.triage-select').value = card.dataset.triageState;
-                card.querySelector('.triage-note-preview').textContent = 'Not saved. Check that AutoSecAudit is still running, then try again.';
+                article.querySelector('.triage-select').value = article.dataset.triageState;
+                article.querySelector('.triage-note-preview').textContent = 'Not saved. Check that AutoSecAudit is still running, then try again.';
             });
         }
 
-        function openNoteModal(button) {
-            var card = button.closest('.finding-card');
-            openedFrom = button;
-            byId('currentNoteFindingId').value = card.dataset.findingId;
-            byId('triageNoteText').value = card.dataset.triageNote || '';
-            updateNoteCharCount();
-            showModal(byId('triageNoteModal'));
-            byId('triageNoteText').focus();
+        if (articles.length) {
+            codePanel = byId('codeTemplate').content.firstElementChild;
+            codePanel.querySelectorAll('.code-tab-btn').forEach(function (b) { b.addEventListener('click', function () { showCode(b.dataset.tab); }); });
+            codePanel.querySelectorAll('[data-copy]').forEach(function (b) { b.addEventListener('click', function () { copyText(copyFor(b.dataset.copy), b); }); });
+            document.querySelectorAll('[data-show-severity]').forEach(function (link) {
+                link.addEventListener('click', function () { clearFilters(); pickSeverity(link.dataset.showSeverity); });
+            });
+            document.querySelectorAll('[data-show-danger]').forEach(function (link) {
+                link.addEventListener('click', function () { clearFilters(); pickDanger(link.dataset.showDanger, link.dataset.dangerTitle); });
+            });
+            byId('findingList').addEventListener('keydown', function (e) {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                var shown = visible(), next = shown[shown.indexOf(rows.indexOf(document.activeElement)) + (e.key === 'ArrowDown' ? 1 : -1)];
+                e.preventDefault();
+                if (next === undefined) return;
+                rows[next].focus({ preventScroll: true });
+                if (wide.matches) location.hash = 'finding-' + next; else rows[next].scrollIntoView({ block: 'nearest' });
+            });
+            filterFindings();
+            wide.addEventListener('change', function () { route(); });
         }
-        function updateNoteCharCount() { setText('noteCharCount', byId('triageNoteText').value.length + ' of 500 characters'); }
-        function saveNoteModal() {
-            var id = byId('currentNoteFindingId').value;
-            saveTriage(id, cardFor(id).dataset.triageState, byId('triageNoteText').value.slice(0, 500));
-            closeNoteModal();
-        }
+        window.addEventListener('hashchange', route);
+        route();
     </script>
 </body>
 </html>

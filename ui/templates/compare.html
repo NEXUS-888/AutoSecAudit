@@ -2,50 +2,61 @@
 {% block title %}Compare scans{% endblock %}
 {% block head %}
 <style>
-    .scans { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
-    .scans dt { color: var(--text-3); font-size: 13px; }
-    .scans dd { overflow-wrap: anywhere; }
-    .counts { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 24px; }
-    .counts > div { padding: 20px 24px; }
+    .versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 24px; align-items: center; margin-bottom: 40px; }
+    .versus > .icon { width: 24px; height: 24px; color: var(--text-3); }
+    .versus dt { font-size: 14px; line-height: 20px; color: var(--text-3); }
+    .versus .mono { font-size: 15px; overflow-wrap: anywhere; }
+    .versus dd + dd { font-size: 14px; color: var(--text-2); }
+    .counts { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 40px; }
+    .counts > div { display: flex; align-items: baseline; gap: 12px; padding: 20px 28px; }
     .counts > div + div { border-left: 1px solid var(--line); }
-    .summary-num { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .summary-num { font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .num-new { color: var(--critical); }
     .num-fixed { color: var(--low); }
-    .changes { margin-bottom: 24px; }
-    .changes ul { list-style: none; }
-    .changes li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; }
-    .changes li + li { border-top: 1px solid var(--line); }
-    .change-text { min-width: 0; }
-    .change-text .mono { display: block; margin-top: 4px; color: var(--text-3); overflow-wrap: anywhere; }
-    @media (max-width: 640px) {
-        .scans { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-        .counts > div { padding: 16px 12px; }
+    .changes { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 56px; align-items: start; }
+    .changes .rows { margin-top: 8px; }
+    .changes li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; }
+    .changes .sev { font-size: 14px; color: var(--text-2); }
+    .unchanged { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--line); }
+    .unchanged summary h2 { font-size: 17px; }
+    @media (max-width: 700px) {
+        .versus { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+        .versus > .icon { transform: rotate(90deg); }
+        .counts > div { flex-direction: column; gap: 0; padding: 14px 16px; }
+        .summary-num { font-size: 30px; line-height: 36px; }
+        .changes { grid-template-columns: minmax(0, 1fr); gap: 32px; }
     }
 </style>
 {% endblock %}
+{% macro changes(issues, empty_text) %}
+{% if issues %}
+<ul class="rows">
+    {% for f in issues %}
+    <li>
+        <span class="row-main"><span class="row-title">{{ f.title }}</span><span class="row-sub mono">{{ f.endpoint or (f.host ~ ':' ~ f.port if f.host else '/') }}</span></span>
+        <span class="sev sev-{{ f.severity | lower }}">{{ f.severity | capitalize }}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="lede">{{ empty_text }}</p>
+{% endif %}
+{% endmacro %}
 {% block content %}
-<div class="page-head">
-    <div>
-        <h1>Compare scans</h1>
-        <p class="lede">What changed between the two scans</p>
-    </div>
-    <a href="/history" class="btn">Back to history</a>
-</div>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/history">Scan history</a><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span aria-current="page">Compare</span></nav>
+<div class="page-head"><h1>What changed</h1></div>
 
 {% if targets_differ %}
-<div class="alert alert-warning" role="alert" style="margin-bottom: 24px;">
+<div class="notice alert-warning" role="alert" style="margin-bottom: 32px;">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.2v.1"/></svg>
     <span>These scans have different targets (<code>{{ target_older }}</code> and <code>{{ target_newer }}</code>), so a missing finding does not mean it was fixed.</span>
 </div>
 {% endif %}
 
-<div class="scans">
-    {% for label, target, date, id in [('Older scan', target_older, date_older, older_id), ('Newer scan', target_newer, date_newer, newer_id)] %}
-    <dl class="card card-pad">
-        <dt>{{ label }}</dt>
-        <dd class="mono" style="margin: 4px 0;">{{ target }}</dd>
-        <dd>{{ date }} &middot; <a href="/report/{{ id }}">Open report</a></dd>
-    </dl>
-    {% endfor %}
+<div class="versus">
+    <dl class="quiet"><dt>Older scan</dt><dd class="mono">{{ target_older }}</dd><dd>{{ date_older }}, <a href="/report/{{ older_id }}">open report</a></dd></dl>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+    <dl class="quiet"><dt>Newer scan</dt><dd class="mono">{{ target_newer }}</dd><dd>{{ date_newer }}, <a href="/report/{{ newer_id }}">open report</a></dd></dl>
 </div>
 
 <div class="card counts">
@@ -63,21 +74,12 @@
     </div>
 </div>
 
-{% for title, issues, empty_text in [('New findings', delta.new_issues, 'Nothing new in the newer scan.'), ('Fixed findings', delta.fixed_issues, 'Nothing from the older scan has gone away.'), ('Unchanged findings', delta.unchanged_issues, 'No finding appears in both scans.')] %}
-<section class="card changes">
-    <div class="card-head"><h2>{{ title }}</h2><span class="hint">{{ issues|length }}</span></div>
-    {% if issues %}
-    <ul>
-        {% for f in issues %}
-        <li>
-            <span class="change-text">{{ f.title }}<span class="mono">{{ f.endpoint or (f.host ~ ':' ~ f.port if f.host else '/') }}</span></span>
-            <span class="sev sev-{{ f.severity | lower }}">{{ f.severity | capitalize }}</span>
-        </li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="empty">{{ empty_text }}</p>
-    {% endif %}
-</section>
-{% endfor %}
+<div class="changes">
+    <section class="quiet"><h2>New findings</h2>{{ changes(delta.new_issues, 'Nothing new in the newer scan.') }}</section>
+    <section class="quiet"><h2>Fixed findings</h2>{{ changes(delta.fixed_issues, 'Nothing from the older scan has gone away.') }}</section>
+    <details class="fold unchanged quiet">
+        <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h2>Unchanged findings</h2><span class="hint">{{ delta.unchanged_issues|length }}</span></summary>
+        {{ changes(delta.unchanged_issues, 'No finding appears in both scans.') }}
+    </details>
+</div>
 {% endblock %}

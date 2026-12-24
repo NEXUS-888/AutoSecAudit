@@ -81,9 +81,9 @@ from pathlib import Path
 template_path = Path("ui/templates/history.html")
 assert template_path.exists(), f"Template not found at {template_path}"
 content = template_path.read_text(encoding="utf-8")
-assert "severity-bars" in content, "Template should have severity bar chart"
-assert "trend-line" in content, "Template should have trend line chart"
-assert "sev-dot" in content, "Template should have severity dots"
+assert 'id="scanChart"' in content, "Template should have the chart of findings per scan"
+assert 'id="targetFilter"' in content, "Template should let you pick one app"
+assert 'id="moreScans"' in content, "Template should show long histories in steps"
 print(f"[PASS] history.html template exists ({len(content)} bytes) with charts")
 
 print()

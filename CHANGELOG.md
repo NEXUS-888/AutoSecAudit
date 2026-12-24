@@ -20,8 +20,13 @@
 
 ### Features
 - one-click files in `launch/` for setup, the website, both testbeds, Juice Shop and the demo shop
-- redesigned scan page, live scan view, history, compare, sign-in, landing and report pages, in dark and light
-- the live scan view names each scanner as it finishes
+- new design for every page and the PDF, in dark and light, built around light that shows the traffic of a scan (`docs/UI_DESIGN.md`)
+- the report opens with a verdict and where to start; findings are read one at a time next to the list, with Previous and Next, and each has its own link
+- "What an attacker could do" in the report opens the findings behind it
+- history has a chart and a filter by app, and long lists are shown in parts
+- the live scan view has a tile for each scanner, which fills in as it finishes
+- the PDF puts the verdict on the first page and shows the proof of each finding
+- fonts are part of the page, so neither the website nor a saved report contacts another server
 - findings are listed from most to least severe
 
 ### Fixes
@@ -31,6 +36,7 @@
 - text from a scanned app can no longer run as HTML in the report's finding window
 - findings can be opened with the keyboard
 - a scan start whose connection was lost is retried and never runs twice
+- when the progress stream is lost, the live scan view keeps showing each scanner instead of standing still until the end
 - compare lists findings in a stable order
 - the template injection finding shows the value the server really returned
 

@@ -165,7 +165,7 @@ class TestSSEProgress(unittest.TestCase):
             scan_jobs[scan_id] = {
                 "status": "done",
                 "target": "http://localhost:3000",
-                "events": [],
+                "events": [{"id": n, "stage": "scan", "message": f"Scanner {n} finished"} for n in (1, 2, 3)],
                 "report_name": "rep_test_status",
                 "error": None,
                 "created_at": time.time(),
@@ -179,6 +179,12 @@ class TestSSEProgress(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         self.assertEqual(data["status"], "done")
+
+        # Without the stream the page asks here, and must learn everything it has not shown yet
+        for after, expected in (("0", [1, 2, 3]), ("2", [3]), ("3", []), ("x", [1, 2, 3])):
+            events = self.client.get(f"/scan/status/{scan_id}?after={after}").get_json()["events"]
+            self.assertEqual([e["id"] for e in events], expected, after)
+        self.assertNotIn("events", unauth_client.get(f"/scan/status/{scan_id}?after=0").get_json() or {})
 
         resp404 = self.client.get("/scan/status/nonexistent")
         self.assertEqual(resp404.status_code, 404)

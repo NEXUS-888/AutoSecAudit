@@ -979,7 +979,7 @@ def scan_progress(scan_id):
 @app.route("/scan/status/<scan_id>")
 @login_required
 def scan_status(scan_id):
-    """JSON status endpoint — polling fallback."""
+    """The page asks here when the progress stream breaks. `?after=` is the last event it has shown."""
     current_user = get_current_user()
     with scan_jobs_lock:
         job = scan_jobs.get(scan_id)
@@ -990,6 +990,8 @@ def scan_status(scan_id):
         "target": job["target"],
         "report_name": job["report_name"],
         "error": job["error"],
+        # copied first: the scan keeps adding events while this runs
+        "events": [e for e in list(job.get("events", [])) if e["id"] > request.args.get("after", 0, type=int)],
     })
 
 

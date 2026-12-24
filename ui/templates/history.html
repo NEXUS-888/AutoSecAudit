@@ -4,39 +4,60 @@
 <style>
     .scan-checkbox { color-scheme: dark; }
     [data-theme="light"] .scan-checkbox { color-scheme: light; }
-    .overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
-    .overview h2 { margin-bottom: 16px; }
-    .overview > :only-child { grid-column: 1 / -1; }
-    .trend { display: block; width: 100%; height: auto; }
-    .trend .grid-line { stroke: var(--line); }
-    .trend .axis-label { fill: var(--text-3); font: 400 12px var(--mono); }
-    .trend .trend-area { fill: var(--accent-soft); }
-    .trend .trend-line { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; }
-    .trend .trend-dot { fill: var(--accent-text); stroke: var(--surface); stroke-width: 2; }
-    .severity-bars { display: grid; gap: 16px; }
-    .sev-row { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-    .sev-track { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
-    .sev-fill { height: 100%; min-width: 2px; border-radius: 4px; background: currentColor; }
-    .sev-count { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
-    .sev-dots { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-    @media (max-width: 960px) { .overview { grid-template-columns: minmax(0, 1fr); } }
+
+    /* Filter and compare stay in reach while a long list scrolls */
+    .bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: 0 -8px; padding: 12px 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); }
+    .bar .pick { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .bar select { width: auto; max-width: min(420px, 56vw); height: 40px; font: 400 14px/20px var(--mono); }
+
+    .chart { margin-bottom: 12px; }
+    .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; font-size: 13px; line-height: 20px; color: var(--text-2); }
+    .plot { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; margin-top: 24px; }
+    .plot-axis { display: flex; flex-direction: column; justify-content: space-between; height: 152px; margin: -8px 0; font-size: 12px; line-height: 16px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .columns { display: flex; align-items: flex-end; gap: 4px; height: 136px; border-bottom: 1px solid var(--line-strong); background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+    .column { position: relative; flex: 1 1 0; max-width: 40px; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+    .column-bar { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; max-width: 20px; min-height: 3px; overflow: hidden; border-radius: 4px 4px 0 0; transition: opacity 160ms var(--ease); }
+    .column-bar span { background: var(--fill); min-height: 2px; }
+    .columns:hover .column:not(:hover) .column-bar { opacity: 0.45; }
+    .plot-dates { grid-column: 2; display: flex; justify-content: space-between; gap: 16px; min-width: 176px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+    .tip { position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 25; width: max-content; max-width: 260px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-2); font-size: 13px; line-height: 20px; transform: translateX(-50%); pointer-events: none; display: none; }
+    .column:hover .tip, .column:focus-visible .tip { display: block; }
+    .column:nth-child(-n + 4) .tip { left: 0; transform: none; }
+    .column:nth-last-child(-n + 4):not(:nth-child(-n + 4)) .tip { left: auto; right: 0; transform: none; }
+    .tip b { display: block; color: var(--text); font: 500 13px/20px var(--mono); overflow-wrap: anywhere; }
+
+    .scan-table td:first-child, .scan-table th:first-child { width: 56px; padding-right: 0; }
+    .scan-table tbody tr { transition: background-color 140ms var(--ease); }
+    .scan-table tbody tr:hover { background: var(--accent-soft); }
+    .scan-target { display: inline-block; padding: 2px 0; color: var(--text); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+    .scan-target:hover { text-decoration: underline; }
+    .scan-table time { color: var(--text-2); white-space: nowrap; }
+    .mix { display: grid; grid-template-columns: 132px auto; align-items: center; justify-content: start; gap: 16px; }
+    .more { margin-top: 20px; text-align: center; }
+
     /* On a phone each scan is a block, so nothing hides off to the side */
-    @media (max-width: 640px) {
-        .trend .axis-label { font-size: 24px; }
-        .trend .minor { display: none; }
+    @media (max-width: 700px) {
+        .bar { flex-wrap: nowrap; }
+        .bar .hint { display: none; }
+        .bar .pick { flex: 1; }
+        .bar select { flex: 1; min-width: 0; max-width: none; }
+        .columns { position: relative; gap: 2px; }
+        .column { position: static; }
+        .column .tip.tip { left: 0; right: 0; width: auto; max-width: none; transform: none; }
         .scan-table thead { display: none; }
         .scan-table tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 0; padding: 16px; border-bottom: 1px solid var(--line); }
         .scan-table tr:last-child { border-bottom: 0; }
-        .scan-table td { grid-column: 2 / -1; padding: 0; border: 0; overflow-wrap: anywhere; }
-        .scan-table td:first-child { grid-column: 1; grid-row: 1 / span 4; }
+        .scan-table td { grid-column: 2 / -1; padding: 0; border: 0; }
+        .scan-table td:first-child { grid-column: 1; grid-row: 1 / span 3; }
         .scan-table td:nth-child(2) { grid-column: 2; grid-row: 1; }
-        .scan-table td:nth-child(4) { display: none; }
-        .scan-table td:last-child { grid-column: 3; grid-row: 1; }
+        .scan-table td:last-child { grid-column: 3; grid-row: 1; padding-left: 12px; }
+        .mix { grid-template-columns: 88px auto; margin-top: 4px; font-size: 14px; }
     }
 </style>
 {% endblock %}
 {% block content %}
-{% set levels = [('critical', 'Critical', total_critical), ('high', 'High', total_high), ('medium', 'Medium', total_medium), ('low', 'Low', total_low), ('info', 'Info', total_info)] %}
+{% set levels = [('critical', 'Critical'), ('high', 'High'), ('medium', 'Medium'), ('low', 'Low'), ('info', 'Info')] %}
 <div class="page-head">
     <div>
         <h1>Scan history</h1>
@@ -46,132 +67,149 @@
 </div>
 
 {% if scans %}
-<div class="overview">
-    {% if scans|length > 1 %}
-    <section class="card card-pad">
-        <h2>Findings per scan</h2>
-        {% set chart_w = 800 %}
-        {% set chart_h = 200 %}
-        {% set pad_l = 56 %}
-        {% set pad_r = 20 %}
-        {% set pad_t = 20 %}
-        {% set pad_b = 40 %}
-        {% set plot_w = chart_w - pad_l - pad_r %}
-        {% set plot_h = chart_h - pad_t - pad_b %}
-        {% set n = scans|length %}
-        {% set label_step = (n / 8)|round(0, 'ceil')|int %}
-        {% set max_val = scans|map(attribute='total')|max %}
-        {% set max_val = [max_val, 1]|max %}
-        <svg class="trend" viewBox="0 0 {{ chart_w }} {{ chart_h }}" role="img" aria-label="Findings per scan, oldest to newest">
-            <!-- Grid lines -->
-            {% for i in range(5) %}
-            {% set y = pad_t + (plot_h * i / 4) %}
-            <line x1="{{ pad_l }}" y1="{{ y }}" x2="{{ chart_w - pad_r }}" y2="{{ y }}" class="grid-line"/>
-            <text x="{{ pad_l - 8 }}" y="{{ y + 4 }}" text-anchor="end" class="axis-label{{ ' minor' if i % 2 }}">{{ ((max_val * (4 - i) / 4)|int) }}</text>
-            {% endfor %}
-
-            <!-- Area + line -->
-            {% set points = [] %}
-            {% for scan in scans %}
-            {% set x = pad_l + (loop.index0 * plot_w / (n - 1)) if n > 1 else pad_l + plot_w / 2 %}
-            {% set y = pad_t + plot_h - (scan.total / max_val * plot_h) %}
-            {% set _ = points.append({'x': x|int, 'y': y|int}) %}
-            {% endfor %}
-
-            <path class="trend-area" d="M{{ points[0].x }},{{ pad_t + plot_h }} {% for p in points %}L{{ p.x }},{{ p.y }} {% endfor %}L{{ points[-1].x }},{{ pad_t + plot_h }} Z"/>
-            <path class="trend-line" d="M{% for p in points %}{{ p.x }},{{ p.y }}{{ ' ' if not loop.last }}{% endfor %}"/>
-
-            <!-- Dots and labels -->
-            {% for scan in scans %}
-            {% set x = pad_l + (loop.index0 * plot_w / (n - 1)) if n > 1 else pad_l + plot_w / 2 %}
-            {% set y = pad_t + plot_h - (scan.total / max_val * plot_h) %}
-            <circle cx="{{ x|int }}" cy="{{ y|int }}" r="{{ 4 if n <= 40 else 2 }}" class="trend-dot"><title>{{ scan.target }}, {{ scan.timestamp }}: {{ scan.total }} findings</title></circle>
-            {% if loop.first or loop.last or loop.index0 % label_step == 0 and loop.revindex > label_step %}<text x="{{ x|int }}" y="{{ chart_h - 8 }}" text-anchor="{{ 'end' if loop.last and n > 1 else 'middle' }}" class="axis-label{{ '' if loop.first or loop.last else ' minor' }}">{{ scan.date_short }}</text>{% endif %}
-            {% endfor %}
-        </svg>
-    </section>
-    {% endif %}
-    <section class="card card-pad">
-        <h2>All findings by severity</h2>
-        {% set max_count = [total_critical, total_high, total_medium, total_low, total_info, 1] | max %}
-        <div class="severity-bars">
-            {% for key, label, count in levels %}
-            <div class="sev-row">
-                <span class="sev-label">{{ label }}</span>
-                <span class="sev-track" style="color: var(--{{ key }});">{% if count %}<span class="sev-fill" style="display: block; width: {{ (count / max_count * 100)|round(1) }}%;"></span>{% endif %}</span>
-                <span class="sev-count">{{ count }}</span>
-            </div>
-            {% endfor %}
-        </div>
-    </section>
+<div class="bar">
+    <div class="pick">
+        <label for="targetFilter" class="field-label">App</label>
+        <select id="targetFilter" class="input" onchange="showScans()">
+            <option value="">All apps</option>
+            {% for name, rows in scans|groupby('target', case_sensitive=true) %}<option value="{{ name }}">{{ name }} ({{ rows|length }})</option>{% endfor %}
+        </select>
+    </div>
+    <div class="actions">
+        <span id="compareHint" class="hint" role="status">Tick two scans to compare them</span>
+        <button type="button" id="compareScansBtn" data-testid="compare-scans" class="btn" disabled onclick="compareSelectedScans()">Compare</button>
+    </div>
 </div>
 
-<section class="card" aria-labelledby="scansTitle">
-    <div class="card-head">
-        <h2 id="scansTitle">Scans</h2>
-        <div class="actions">
-            <span id="compareHint" class="hint">Select two scans to compare them</span>
-            <button type="button" id="compareScansBtn" data-testid="compare-scans" class="btn" disabled onclick="compareSelectedScans()">Compare</button>
-        </div>
+<section class="card card-pad chart" aria-labelledby="chartTitle">
+    <div class="chart-head">
+        <h2 id="chartTitle">Findings per scan</h2>
+        <ul class="legend">{% for key, label in levels %}<li class="sev sev-{{ key }}">{{ label }}</li>{% endfor %}</ul>
     </div>
+    <div class="plot">
+        <div class="plot-axis" id="chartAxis" aria-hidden="true"><span></span><span></span><span>0</span></div>
+        <div class="columns" id="scanChart"></div>
+        <div class="plot-dates" id="chartDates"><span></span><span></span></div>
+    </div>
+</section>
+
+<section class="card" aria-label="Scans">
     <div class="table-wrap">
         <table class="table scan-table">
-            <thead>
-                <tr>
-                    <th style="width: 64px;"><span class="visually-hidden">Select</span></th>
-                    <th>Date</th>
-                    <th>Target</th>
-                    <th class="num">Findings</th>
-                    <th>Severity</th>
-                    <th><span class="visually-hidden">Report</span></th>
-                </tr>
-            </thead>
-            <tbody>
+            <thead><tr><th><span class="visually-hidden">Select</span></th><th>App</th><th>Date</th><th>Severity</th><th class="num">Findings</th></tr></thead>
+            <tbody id="scanRows">
                 {% for scan in scans | reverse %}
-                <tr>
+                <tr data-id="{{ scan.report_id }}" data-target="{{ scan.target }}" data-date="{{ scan.timestamp[:16] }}" data-total="{{ scan.total }}"{% for key, _ in levels %} data-{{ key }}="{{ scan[key] }}"{% endfor %}>
                     <td>
                         <label for="select-scan-{{ scan.report_id }}" class="visually-hidden">Select the scan of {{ scan.target }} from {{ scan.timestamp }}</label>
                         <input type="checkbox" id="select-scan-{{ scan.report_id }}" class="checkbox scan-checkbox" data-scan-id="{{ scan.report_id }}" data-timestamp="{{ scan.timestamp }}" onchange="onScanSelectChange()">
                     </td>
-                    <td style="white-space: nowrap;">{{ scan.timestamp[:16] }}</td>
-                    <td class="mono">{{ scan.target }}</td>
-                    <td class="num">{{ scan.total }}</td>
+                    <td><a href="/report/{{ scan.report_id }}" class="scan-target mono" title="View report">{{ scan.target }}</a></td>
+                    <td><time>{{ scan.timestamp[:16] }}</time></td>
                     <td>
-                        <div class="sev-dots">
-                            {% for key, label, _ in levels %}{% if scan[key] %}<span class="sev sev-{{ key }}">{{ scan[key] }} {{ label|lower }}</span>{% endif %}{% endfor %}
-                            {% if not scan.total %}<span class="hint">None</span>{% endif %}
-                        </div>
+                        {% if scan.total %}<div class="mix">
+                            <div class="stack" aria-hidden="true">{% for key, _ in levels if scan[key] %}<span class="fill-{{ key }}" style="flex: {{ scan[key] }}"></span>{% endfor %}</div>
+                            {% for key, label in levels if scan[key] %}{% if loop.first %}<span>{{ scan[key] }} {{ label|lower }}</span>{% endif %}{% endfor %}
+                        </div>{% else %}<span class="hint">None</span>{% endif %}
                     </td>
-                    <td class="num"><a href="/report/{{ scan.report_id }}" style="white-space: nowrap; display: inline-block; padding: 4px 0;">View report</a></td>
+                    <td class="num">{{ scan.total }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </section>
+<p class="more"><button type="button" id="moreScans" class="btn" onclick="showMoreScans()" hidden></button></p>
 {% else %}
 <section class="card empty">
     <h2>No scans yet</h2>
-    <p class="lede">Run your first scan and its report is kept here.</p>
-    <a href="/scanner" class="btn btn-primary" style="margin-top: 16px;">New scan</a>
+    <p class="lede" style="margin-inline: auto;">Run your first scan and its report is kept here.</p>
+    <a href="/scanner" class="btn btn-primary">New scan</a>
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}
+{% block scripts %}{% if scans %}
 <script>
+var PAGE = 25, CHART_SCANS = 40, LEVELS = ['critical', 'high', 'medium', 'low', 'info'];
+var limit = PAGE, allRows = Array.from(document.getElementById('scanRows').rows);
+
+function showScans() {
+    limit = PAGE;
+    drawList();
+}
+function showMoreScans() {
+    limit += PAGE * 2;
+    drawList();
+}
+
+function drawList() {
+    var app = document.getElementById('targetFilter').value;
+    var rows = allRows.filter(function (row) { return !app || row.dataset.target === app; });
+    allRows.forEach(function (row) { row.hidden = true; });
+    rows.slice(0, limit).forEach(function (row) { row.hidden = false; });
+    // a scan that is no longer on screen must not end up in a comparison
+    allRows.forEach(function (row) { if (row.hidden) row.querySelector('.scan-checkbox').checked = false; });
+    var left = rows.length - limit, more = document.getElementById('moreScans');
+    more.hidden = left <= 0;
+    more.textContent = 'Show ' + Math.min(left, PAGE * 2) + ' more of ' + rows.length;
+    onScanSelectChange();
+    drawChart(rows.slice(0, CHART_SCANS).reverse(), rows.length);
+}
+
+/* Names of scanned apps are not ours, so they only go in as text. */
+function drawChart(rows, total) {
+    var chart = document.getElementById('scanChart'), top = niceTop(Math.max.apply(null, rows.map(function (r) { return +r.dataset.total; })));
+    chart.textContent = '';
+    rows.forEach(function (row) {
+        var d = row.dataset, column = document.createElement('a'), bar = document.createElement('span'), tip = document.createElement('span'), name = document.createElement('b');
+        var parts = LEVELS.filter(function (level) { return +d[level]; });
+        column.className = 'column';
+        column.href = '/report/' + encodeURIComponent(d.id);
+        bar.className = 'column-bar';
+        bar.style.height = d.total / top * 100 + '%';
+        parts.forEach(function (level) {
+            var part = document.createElement('span');
+            part.className = 'fill-' + level;
+            part.style.flex = d[level];
+            bar.append(part);
+        });
+        tip.className = 'tip';
+        name.textContent = d.target;
+        tip.append(name, d.date + ', ' + (parts.map(function (level) { return d[level] + ' ' + level; }).join(', ') || 'no findings'));
+        column.append(bar, tip);
+        chart.append(column);
+    });
+    var axis = document.getElementById('chartAxis').children, dates = document.getElementById('chartDates').children;
+    axis[0].textContent = top;
+    axis[1].textContent = top / 2;
+    // the last date belongs under the last column, also when there are only a few
+    document.getElementById('chartDates').style.maxWidth = rows.length * 44 + 'px';
+    dates[0].textContent = rows[0].dataset.date.slice(0, 10);
+    dates[1].textContent = rows.length > 1 ? rows[rows.length - 1].dataset.date.slice(0, 10) : '';
+    document.getElementById('chartTitle').textContent = 'Findings per scan' + (total > rows.length ? ', last ' + rows.length : '');
+}
+
+function niceTop(value) {
+    var steps = [4, 10, 20, 40, 60, 80, 100];
+    return steps.filter(function (s) { return s >= value; })[0] || Math.ceil(value / 100) * 100;
+}
+
 function selectedScans() {
     return Array.from(document.querySelectorAll('.scan-checkbox:checked')).map(function (box) { return box.dataset; })
         .sort(function (a, b) { return a.timestamp < b.timestamp ? -1 : 1; });
 }
 function onScanSelectChange() {
-    var count = selectedScans().length;
-    document.getElementById('compareScansBtn').disabled = count !== 2;
-    document.getElementById('compareHint').textContent = count === 0 ? 'Select two scans to compare them'
-        : count === 1 ? 'Select one more' : count === 2 ? '' : 'Select only two';
+    var count = selectedScans().length, button = document.getElementById('compareScansBtn');
+    button.disabled = count !== 2;
+    button.classList.toggle('btn-primary', count === 2);
+    document.getElementById('compareHint').textContent = count === 0 ? 'Tick two scans to compare them'
+        : count === 1 ? 'Tick one more' : count === 2 ? 'Two scans ticked' : 'Tick only two';
 }
 function compareSelectedScans() {
     var pair = selectedScans();
     if (pair.length === 2) location.href = '/compare/' + encodeURIComponent(pair[0].scanId) + '/' + encodeURIComponent(pair[1].scanId);
 }
+
+drawList();
 </script>
-{% endblock %}
+{% endif %}{% endblock %}

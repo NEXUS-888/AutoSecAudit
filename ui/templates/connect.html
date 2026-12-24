@@ -3,26 +3,33 @@
 {% macro copy_box(id, label, text) %}
 <div class="copy-box">
     <pre id="{{ id }}" class="code" tabindex="0" aria-label="{{ label }}">{{ text }}</pre>
-    <button type="button" class="btn" data-copy="{{ id }}">Copy</button>
+    <button type="button" class="btn btn-small" data-copy="{{ id }}">Copy</button>
 </div>
 {% endmacro %}
 {% block head %}
 <style>
-    .assistant { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 20px 24px; }
+    .assistant { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 24px 28px; }
     .assistant + .assistant { border-top: 1px solid var(--line); }
+    .assistant h2 { font-size: 17px; line-height: 24px; }
     .assistant p { color: var(--text-2); }
-    .assistant > div:first-child { grid-column: 1; }
-    .copy-box { position: relative; grid-column: 1 / -1; margin-top: 12px; }
-    .code { padding: 12px 96px 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text-2); font: 400 13px/20px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 48px; }
-    .copy-box .btn { position: absolute; top: 7px; right: 8px; height: 32px; min-width: 72px; padding: 0 12px; font-size: 13px; }
-    .check-result { display: flex; align-items: center; gap: 12px; }
+    .copy-box { position: relative; margin-top: 12px; }
+    .assistant > .copy-box { grid-column: 1 / -1; }
+    .copy-box .code { min-height: 52px; padding-right: 96px; }
+    .copy-box .btn { position: absolute; top: 9px; right: 9px; min-width: 72px; background: var(--raised); }
+    .check-result { display: flex; align-items: center; gap: 16px; }
+    #testResult { color: var(--text-2); }
     #testResult:empty { display: none; }
-    .asks { list-style: none; padding: 4px 20px 20px; }
-    .asks li { padding-top: 16px; }
-    .asks .code { font-family: var(--sans); padding: 12px 16px 52px; }
-    .asks .btn { top: auto; bottom: 8px; }
-    .asks h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
-    @media (max-width: 640px) { .assistant { padding: 20px 16px; grid-template-columns: minmax(0, 1fr); } .assistant > .btn { margin-top: 12px; } }
+    .asks { margin-top: 8px; list-style: none; }
+    .asks li { padding: 16px 0; }
+    .asks li + li { border-top: 1px solid var(--line); }
+    .asks .copy-box { margin-top: 4px; }
+    .asks .code { min-height: 0; padding: 0 0 4px; border: 0; background: none; font: 400 15px/24px var(--sans); }
+    .asks .btn { position: static; margin-top: 8px; }
+    @media (max-width: 700px) {
+        .assistant { padding: 20px 16px; grid-template-columns: minmax(0, 1fr); }
+        .assistant > .btn { margin-top: 12px; }
+        .check-result { flex-wrap: wrap; }
+    }
 </style>
 {% endblock %}
 {% block content %}
@@ -40,9 +47,9 @@
 </div>
 
 {% if not setup %}
-<div class="alert alert-warning">Open this page on the computer that runs AutoSecAudit. The assistant starts the scanner there, so setup only works on that computer.</div>
+<div class="notice alert-warning">Open this page on the computer that runs AutoSecAudit. The assistant starts the scanner there, so setup only works on that computer.</div>
 {% else %}
-<div class="scan-layout">
+<div class="with-aside">
     <section class="card" aria-label="Assistants">
         <div class="assistant">
             <div>
@@ -74,8 +81,8 @@
         </div>
     </section>
 
-    <aside class="card" aria-labelledby="askTitle">
-        <div class="card-head"><h2 id="askTitle">Then ask it</h2></div>
+    <aside aria-labelledby="askTitle">
+        <h2 id="askTitle">Then ask it</h2>
         <ol class="asks">
             <li><h3>Find problems</h3>{{ copy_box('ask1', 'Request to find problems', 'Scan http://127.0.0.1:8080 with AutoSecAudit and explain the worst findings.') }}</li>
             <li><h3>Fix one</h3>{{ copy_box('ask2', 'Request to fix one', 'Fix the most serious finding in my code. Change only what is needed.') }}</li>

@@ -18,3 +18,13 @@ function toggleTheme() {
 }
 
 updateThemeIcon(document.documentElement.getAttribute('data-theme'));
+
+
+/* Menus close when you click elsewhere or press Escape. */
+document.addEventListener('click', function (e) {
+    document.querySelectorAll('.menu[open]').forEach(function (menu) { if (!menu.contains(e.target)) menu.open = false; });
+});
+document.addEventListener('keydown', function (e) {
+    var menu = e.key === 'Escape' && document.querySelector('.menu[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+});

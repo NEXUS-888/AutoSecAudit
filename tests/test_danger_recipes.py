@@ -2,6 +2,7 @@
 Unit tests for AutoSecAudit Plain-English Danger Engine and Code-Fix Recipes.
 """
 
+import re
 import unittest
 from intelligence.danger_engine import (
     classify_threat_category,
@@ -118,16 +119,11 @@ class TestDangerEngineAndRecipes(unittest.TestCase):
         template_path = Path("reports/templates/report.html")
         content = template_path.read_text(encoding="utf-8")
 
-        # Ensure @media print is closed before threat-matrix-grid and code-tab-btn
-        idx_print = content.find("@media print")
-        idx_matrix = content.find(".threat-matrix-grid")
-        self.assertNotEqual(idx_print, -1)
-        self.assertNotEqual(idx_matrix, -1)
-        self.assertLess(idx_print, idx_matrix)
-
-        print_section = content[idx_print:idx_matrix]
-        self.assertEqual(print_section.count("{"), print_section.count("}"),
-                         "@media print section must be closed before other styles!")
+        # An unclosed @media print block would swallow every rule after it
+        self.assertIn("@media print", content)
+        for css in re.findall(r"<style>(.*?)</style>", content, re.S):
+            css = re.sub(r"\{\{.*?\}\}", "", css)
+            self.assertEqual(css.count("{"), css.count("}"))
 
         # Verify .code-tab-btn CSS is defined with explicit styling
         self.assertIn(".code-tab-btn {", content)

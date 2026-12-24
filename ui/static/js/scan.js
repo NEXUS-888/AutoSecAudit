@@ -10,6 +10,12 @@
         processing: 'analyse', enriching: 'explain', saving: 'report', done: 'report'
     };
     var ORDER = ['connect', 'test', 'analyse', 'explain', 'report'];
+    // Scanners report under their class name; anything not listed here is shown as it is
+    var SCANNER_NAMES = {
+        APIAbuse: 'API abuse', Auth: 'Sign-in', BOLAIdor: 'Access control', CommandInjection: 'Command injection', DirBrute: 'Exposed files',
+        Misconfig: 'Server settings', Nmap: 'Open ports', OpenRedirect: 'Open redirect', PathTraversal: 'Path traversal',
+        SecretExposure: 'Exposed secrets', SQLi: 'SQL injection', SSLTLS: 'TLS', SSRF: 'Request forgery', SSTI: 'Template injection', XSS: 'Cross-site scripting'
+    };
     var active = null;   // the scan on screen: { id, source, poll, clock, startedAt, lastEvent, stage }
 
     /* Target hint. The server decides what may be scanned; this only says early what it will decide. */
@@ -30,7 +36,7 @@
         var box = $('targetScope'), info = target.value.trim() ? describe(target.value.trim()) : null;
         box.textContent = '';
         if (!info) {
-            box.textContent = target.value.trim() ? 'Enter an address such as http://127.0.0.1:8080' : 'Pick a test app below, or type the address of your own.';
+            box.textContent = target.value.trim() ? 'Enter an address such as http://127.0.0.1:8080' : 'Type an address, or pick a practice app.';
             return;
         }
         [['Host ', info.host], ['Port ', info.port]].forEach(function (pair) {
@@ -45,9 +51,24 @@
         box.append(scope);
     }
 
+    function chosenProfile() { return form.querySelector('input[name="profile"]:checked'); }
+
+    /* One sentence next to the button says what is about to happen. */
+    function showSummary() {
+        var info = target.value.trim() ? describe(target.value.trim()) : null, demo = $('radioDemo').checked;
+        $('scanSummary').textContent = !info ? '' : demo ? 'Sample report for ' + info.host + ':' + info.port + '. Nothing is sent.'
+            : chosenProfile().dataset.count + ' scanners will attack ' + info.host + ':' + info.port + '.';
+    }
+
+    function showProfile() {
+        form.querySelectorAll('.note[data-profile]').forEach(function (note) { note.hidden = note.dataset.profile !== chosenProfile().value; });
+        showSummary();
+    }
+
     function showMode() {
         var demo = $('radioDemo').checked;
-        form.querySelectorAll('.mode-note').forEach(function (note) { note.hidden = (note.dataset.mode === 'demo') !== demo; });
+        form.querySelectorAll('.note[data-mode]').forEach(function (note) { note.hidden = (note.dataset.mode === 'demo') !== demo; });
+        showSummary();
         $('loginDemoNote').hidden = !demo;
         $('loginOptions').querySelectorAll('input').forEach(function (input) { input.disabled = demo; });
     }
@@ -98,6 +119,28 @@
         });
     }
 
+    /* One tile for each scanner. "SQLi finished, 4 findings (18 of 20)" fills tile 18, also when the message comes twice. */
+    function showScanners(count) {
+        $('runScanners').textContent = '';
+        for (var i = 0; i < count; i++) {
+            var tile = document.createElement('li');
+            tile.textContent = 'Waiting';
+            $('runScanners').append(tile);
+        }
+    }
+
+    function fillScanner(message) {
+        var match = /^(\w+) finished, (\d+) findings? \((\d+) of (\d+)\)$/.exec(message);
+        if (!match) return;
+        if ($('runScanners').children.length !== +match[4]) showScanners(+match[4]);
+        var tile = $('runScanners').children[match[3] - 1], count = document.createElement('b');
+        if (!tile) return;
+        tile.dataset.found = +match[2] ? 'yes' : 'no';
+        tile.textContent = SCANNER_NAMES[match[1]] || match[1];
+        count.textContent = match[2];
+        tile.append(count);
+    }
+
     function startRun(address) {
         active = { id: null, startedAt: Date.now(), lastEvent: 0, stage: -1 };
         active.clock = setInterval(function () { $('runClock').textContent = clock(); }, 1000);
@@ -111,6 +154,8 @@
         $('cancelScanBtn').disabled = true;
         $('cancelScanBtn').textContent = 'Cancel scan';
         $('newScanBtn').hidden = true;
+        showScanners(+chosenProfile().dataset.count);
+        if (window.field) window.field.sweep(true);
         form.hidden = true;
         run.hidden = false;
         setStage('connect');
@@ -122,6 +167,7 @@
         clearInterval(active.clock);
         clearInterval(active.poll);
         if (active.source) active.source.close();
+        if (window.field) window.field.sweep(false);
     }
 
     function endRun(title, message) {
@@ -140,8 +186,7 @@
         window.location.href = name ? '/report/' + encodeURIComponent(name) : '/history';
     }
 
-    function onEvent(event) {
-        var data = JSON.parse(event.data);
+    function onEvent(data) {
         if (!active || data.id <= active.lastEvent) return;
         active.lastEvent = data.id;
         if (data.stage === 'cancelled') return endRun('Scan cancelled', 'Scan cancelled. No report was saved.');
@@ -149,6 +194,7 @@
         if (STAGE_OF[data.stage]) setStage(STAGE_OF[data.stage]);
         $('scanConsoleText').textContent = data.message;
         log(data.message);
+        fillScanner(data.message);
         if (data.stage === 'done') openReport(data.report_name || data.detail);
     }
 
@@ -158,7 +204,8 @@
         clearInterval(active.poll);
         active.poll = setInterval(function () {
             if (!active) return;
-            fetch('/scan/status/' + active.id).then(function (r) { return r.json(); }).then(function (s) {
+            fetch('/scan/status/' + active.id + '?after=' + active.lastEvent).then(function (r) { return r.json(); }).then(function (s) {
+                (s.events || []).forEach(onEvent);
                 if (!active) return;
                 if (s.status === 'done') openReport(s.report_name);
                 else if (s.status === 'cancelled') endRun('Scan cancelled', 'Scan cancelled. No report was saved.');
@@ -193,8 +240,11 @@
             active.id = data.scan_id;
             $('cancelScanBtn').disabled = false;
             active.source = new EventSource('/scan/progress/' + data.scan_id);
-            active.source.onmessage = onEvent;
+            active.source.onmessage = function (event) { onEvent(JSON.parse(event.data)); };
             active.source.onerror = function () { if (active) pollStatus(); };
+            // a lost connection can take 20 seconds to fail, so ask instead of waiting for that
+            var run = active;
+            setTimeout(function () { if (active === run && run.source.readyState !== EventSource.OPEN) pollStatus(); }, 3000);
         }).catch(function (error) {
             stopRun();
             active = null;
@@ -227,13 +277,16 @@
         chip.addEventListener('click', function () {
             target.value = chip.dataset.url;
             showScope();
+            showSummary();
             target.focus();
         });
     });
-    target.addEventListener('input', function () { $('formError').hidden = true; showScope(); });
+    target.addEventListener('input', function () { $('formError').hidden = true; showScope(); showSummary(); });
     form.querySelectorAll('input[name="mode"]').forEach(function (radio) { radio.addEventListener('change', showMode); });
+    form.querySelectorAll('input[name="profile"]').forEach(function (radio) { radio.addEventListener('change', showProfile); });
 
     showScope();
     showMode();
+    showProfile();
     showRunning();
 }());

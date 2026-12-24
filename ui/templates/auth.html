@@ -9,24 +9,23 @@
     <script>
         document.documentElement.setAttribute('data-theme', localStorage.getItem('autosec-theme') || 'dark');
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+    <style>{{ inline_static('css/fonts.css') }}</style>
     <style>{{ inline_static('css/app.css') }}</style>
 </head>
 <body>
-    <canvas id="cyberMatrixCanvas" aria-hidden="true"></canvas>
+    <canvas id="field" aria-hidden="true"></canvas>
     <main class="auth">
-        <div class="card auth-card">
-            <a href="/" class="brand"><img src="/static/logo.jpg" alt="">AutoSecAudit</a>
+        <div class="auth-art" aria-hidden="true"><canvas data-keyhole></canvas></div>
+        <div class="auth-main"><div class="auth-box">
+            <a href="/" class="brand">AutoSecAudit</a>
             <h1>{{ 'Create account' if registering else 'Sign in' }}</h1>
             <p class="lede">{{ 'Your scans and reports are only visible to you and the admin.' if registering else 'Sign in to run scans and read your reports.' }}</p>
 
             <form method="POST" action="{{ '/register' if registering else '/login' }}" class="auth-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-                {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
-                {% if message %}<div class="alert alert-success" role="status">{{ message }}</div>{% endif %}
+                {% if error %}<div class="notice alert-error" role="alert">{{ error }}</div>{% endif %}
+                {% if message %}<div class="notice alert-success" role="status">{{ message }}</div>{% endif %}
                 {% if registering %}
                 <div class="field">
                     <label class="field-label" for="f_full_name">Full name</label>
@@ -57,8 +56,8 @@
                 {% if registering %}Already have an account? <a href="/login{{ '?next=' ~ next|urlencode if next }}">Sign in</a>
                 {% else %}No account yet? <a href="/register{{ '?next=' ~ next|urlencode if next }}">Create one</a>{% endif %}
             </p>
-        </div>
+        </div></div>
     </main>
-    <script>{{ inline_static('js/matrix.js') }}</script>
+    <script>{{ inline_static('js/field.js') }}</script>
 </body>
 </html>

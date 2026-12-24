@@ -2,6 +2,7 @@
 
 import json
 import re
+import tempfile
 import threading
 import time
 import unittest
@@ -81,8 +82,18 @@ class OneRequest(_Pages):
             for tag, attrs in _tags(html):
                 if tag == "script":
                     self.assertNotIn("src", attrs, path)
-                if tag == "link" and "stylesheet" in attrs.get("rel", ""):
-                    self.assertEqual(attrs.get("media"), "print", f"{path}: {attrs.get('href')} blocks the page")
+                self.assertFalse(tag == "link" and "stylesheet" in attrs.get("rel", ""), f"{path}: {attrs.get('href')} blocks the page")
+
+    def test_pages_and_reports_never_contact_another_host(self):
+        """The tool works offline, and opening a report must not tell a third party about it."""
+        pages = [self.client.get(path).get_data(as_text=True) for path in ("/", "/scanner", "/history", "/connect")]
+        pages += [app.test_client().get("/login").get_data(as_text=True), ReportPage().render()]
+        for html in pages:
+            self.assertIn("data:font/woff2;base64,", html)
+            self.assertNotRegex(html, r"@import|url\([\"']?(https?:)?//")
+            for tag, attrs in _tags(html):
+                if tag in ("link", "script", "img", "iframe", "source"):
+                    self.assertNotRegex(attrs.get("href") or attrs.get("src") or "", r"^(https?:)?//", f"<{tag}>")
 
 
 class SignIn(_Pages):
@@ -172,6 +183,35 @@ class ScannerNames(unittest.TestCase):
         self.assertEqual(len(names), 20)
         report = (ROOT / "reports" / "templates" / "report.html").read_text(encoding="utf-8")
         self.assertEqual([n for n in sorted(names) if f"'{n}': '" not in report], [])
+
+
+class PdfReport(unittest.TestCase):
+    def test_text_that_looks_like_markup_is_printed_as_text(self):
+        """ReportLab reads tags in a paragraph, and an app under test can answer with anything."""
+        finding = {"id": "1", "title": "<font color=red>x</b> & <img src=x>", "severity": "odd", "confidence": None, "endpoint": "/a?<b>",
+                   "param": "<para>", "evidence": "</font><b>" + "A" * 4000, "description": "d" * 9000, "remediation": "r\n" * 400}
+        with tempfile.TemporaryDirectory() as folder:
+            for findings in ([finding], [dict(finding, evidence="")], []):
+                path = ReportGenerator().generate_pdf({"target": "http://x/<b>&", "auth_status": "<i>", "all_findings": findings}, f"{folder}/r.pdf")
+                self.assertTrue(Path(path).read_bytes().startswith(b"%PDF-"))
+
+
+class History(_Pages):
+    def test_one_app_can_be_picked_and_rows_carry_what_the_chart_reads(self):
+        for number, target in enumerate(("http://127.0.0.1:8080", "http://localhost:3000", "HTTP://localhost:3000")):
+            report = Path(config.REPORTS_DIR) / f"scan_2999010{number + 1}_000000_bbbbbb.json"
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps({"target": target, "timestamp": f"2999-01-0{number + 1} 00:00:00", "owner": self.admin["id"],
+                                          "summary": {"total": 3, "critical": 2, "low": 1}, "all_findings": []}), encoding="utf-8")
+            self.addCleanup(report.unlink)
+        html = self.page("/history")
+        options = [a.get("value") for t, a in _tags(html) if t == "option"]
+        self.assertEqual(options[0], "")
+        self.assertIn("http://127.0.0.1:8080", options)
+        self.assertIn("http://localhost:3000", options)
+        self.assertIn("HTTP://localhost:3000", options, "the filter compares exact text, so each spelling needs its own entry")
+        row = next(a for t, a in _tags(html) if t == "tr" and a.get("data-id") == "29990102_000000_bbbbbb")
+        self.assertEqual((row["data-target"], row["data-total"], row["data-critical"], row["data-low"]), ("http://localhost:3000", "3", "2", "1"))
 
 
 class RepeatedRequest(_Pages):

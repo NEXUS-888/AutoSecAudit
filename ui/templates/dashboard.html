@@ -1,133 +1,181 @@
 {% extends "_app.html" %}
 {% block title %}New scan{% endblock %}
+{% block head %}
+<style>
+    .target { padding: 32px 32px 28px; }
+    .target label { font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -0.01em; }
+    .target-input { height: 60px; margin-top: 12px; padding: 0 20px; border-radius: 12px; font: 400 19px/28px var(--mono); }
+    .scope { display: flex; flex-wrap: wrap; gap: 4px 20px; min-height: 20px; margin-top: 10px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+    .scope strong { font: 500 13px/20px var(--mono); color: var(--text-2); }
+    .scope [data-scope="outside"] { color: var(--critical); }
+    #formError { margin-top: 12px; }
+    .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .quick .btn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-3); }
+    .quick .btn[data-running="true"]::before { border-color: var(--low); background: var(--low); }
+    .quick .mono { color: var(--text-3); }
+
+    .settings { border-top: 1px solid var(--line); }
+    .setting { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px 24px; padding: 20px 32px; }
+    .setting + .setting { border-top: 1px solid var(--line); }
+    .setting-label { padding-top: 10px; font-weight: 550; line-height: 24px; }
+    .setting .note { margin-top: 10px; font-size: 14px; line-height: 20px; color: var(--text-2); }
+    .fold-body { display: grid; gap: 20px; padding: 12px 0 16px 24px; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .file { width: 100%; color: var(--text-2); font: 400 14px/20px var(--sans); }
+    .file::file-selector-button { height: 36px; margin-right: 12px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); font: 550 13px/20px var(--sans); cursor: pointer; }
+    .check { display: grid; grid-template-columns: 24px 1fr; gap: 0 12px; align-items: center; }
+    .check .hint { grid-column: 2; }
+    .form-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 32px; border-top: 1px solid var(--line); }
+    .form-foot p { color: var(--text-2); overflow-wrap: anywhere; }
+
+    /* The scan while it runs */
+    .run { padding: 32px; }
+    .run-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .run-head h2 { font-size: 27px; line-height: 34px; letter-spacing: -0.02em; }
+    .run-head .mono { margin-top: 4px; color: var(--text-2); overflow-wrap: anywhere; }
+    .run-clock { font: 500 27px/34px var(--mono); font-variant-numeric: tabular-nums; }
+    .run-stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 28px; list-style: none; }
+    .run-stages li { padding-top: 10px; border-top: 3px solid var(--raised); font-size: 14px; line-height: 20px; color: var(--text-3); transition: border-color 300ms var(--ease), color 300ms var(--ease); }
+    .run-stages li[data-state="done"] { border-color: var(--accent-text); color: var(--text-2); }
+    .run-stages li[data-state="now"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+    .run-now { margin-top: 24px; min-height: 24px; overflow-wrap: anywhere; }
+    .run-scanners { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin-top: 20px; list-style: none; }
+    .run-scanners li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: 13px; line-height: 18px; color: var(--text-3); }
+    .run-scanners li[data-found] { border-style: solid; border-color: var(--line); background: var(--well); }
+    .run-scanners li[data-found="yes"] { border-color: var(--accent-text); background: var(--accent-soft); color: var(--text); font-weight: 550; animation: lit 900ms var(--ease); }
+    .run-scanners b { font-weight: 650; font-variant-numeric: tabular-nums; }
+    @keyframes lit { from { background: color-mix(in srgb, var(--accent) 34%, transparent); } }
+    .run .fold { margin-top: 20px; }
+    .run-log { height: 232px; margin-top: 8px; padding: 12px 16px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--well); list-style: none; font: 400 13px/24px var(--mono); color: var(--text-2); }
+    .run-log li { display: grid; grid-template-columns: 52px 1fr; overflow-wrap: anywhere; }
+    .run-log time { color: var(--text-3); }
+    .run-foot { margin-top: 24px; }
+
+    @media (max-width: 700px) {
+        .target { padding: 20px 16px; }
+        .target-input { height: 54px; padding: 0 14px; font-size: 16px; }
+        .setting { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px; }
+        .setting-label { padding-top: 0; }
+        .segmented.wide { display: grid; grid-template-columns: 1fr 1fr; }
+        .pair { grid-template-columns: minmax(0, 1fr); }
+        .fold-body { padding-left: 0; }
+        .fold > summary .hint { display: none; }
+        .form-foot { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
+        .run { padding: 20px 16px; }
+        .run-stages li { font-size: 12px; line-height: 16px; }
+        .run-scanners { grid-template-columns: 1fr 1fr; }
+    }
+</style>
+{% endblock %}
 {% block content %}
 <div class="page-head">
     <div>
         <h1>New scan</h1>
-        <p class="lede">Test a web app running on this computer or your private network.</p>
+        <p class="lede">Test a web app that runs on this computer or your private network. Public addresses are refused.</p>
     </div>
 </div>
 
-<div class="scan-layout">
+<div class="with-aside">
     <div>
         <form id="scanForm" class="card" action="/scan/async" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-            <div class="form-section">
-                <div class="field">
-                    <label for="target" class="target-label">Target address</label>
-                    <div class="target-box">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
-                        <input type="text" id="target" name="target" class="input target-input" value="{{ target }}" placeholder="http://127.0.0.1:8080" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" aria-describedby="targetScope">
-                    </div>
-                    <p id="targetScope" class="scope" aria-live="polite"></p>
-                    <div id="formError" class="alert alert-error" role="alert" hidden></div>
-                </div>
-                <div class="quick" role="group" aria-label="Test apps on this computer">
+            <div class="target">
+                <label for="target">Which app should be tested?</label>
+                <input type="text" id="target" name="target" class="input target-input" value="{{ target }}" placeholder="http://127.0.0.1:8080" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" aria-describedby="targetScope">
+                <p id="targetScope" class="scope" aria-live="polite"></p>
+                <div id="formError" class="notice alert-error" role="alert" hidden></div>
+                <div class="quick" role="group" aria-label="Practice apps on this computer">
                     {% for t in local_targets %}
-                    <button type="button" class="quick-target" data-url="{{ t.url }}" title="{{ t.url }}">{{ t.name }} <span class="mono">:{{ t.port }}</span></button>
+                    <button type="button" class="btn btn-small quick-target" data-url="{{ t.url }}" title="{{ t.url }}">{{ t.name }} <span class="mono">:{{ t.port }}</span></button>
                     {% endfor %}
                 </div>
             </div>
 
-            <div class="form-section">
-                <fieldset>
-                    <legend>Scan mode</legend>
-                    <div class="segmented">
-                        <label class="segment">
-                            <input type="radio" id="radioReal" name="mode" value="real" {% if not is_demo %}checked{% endif %}>
-                            <span>Live scan</span>
-                        </label>
-                        <label class="segment">
-                            <input type="radio" id="radioDemo" name="mode" value="demo" {% if is_demo %}checked{% endif %}>
-                            <span>Demo</span>
-                        </label>
-                    </div>
-                    <p class="mode-note" data-mode="real">Sends real attack requests to the target. Only scan apps you own or have permission to test.</p>
-                    <p class="mode-note" data-mode="demo" hidden>Shows sample findings without contacting the target. The report is marked as a demo.</p>
-                </fieldset>
-            </div>
-
-            <div class="form-section">
-                <fieldset>
-                    <legend>What to test</legend>
-                    <div class="choices">
-                        {% for p in profiles %}
-                        <label class="choice">
-                            <input type="radio" id="profile_{{ p.key }}" name="profile" value="{{ p.key }}" {% if loop.first %}checked{% endif %}>
-                            <span class="choice-name">{{ p.name }}</span>
-                            <span class="choice-count">{{ p.count }} scanners</span>
-                            <span class="choice-text">{{ p.text }}</span>
-                        </label>
-                        {% endfor %}
-                    </div>
-                </fieldset>
-            </div>
-
-            <details class="more" id="loginOptions">
-                <summary>
-                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                    Sign in to the target
-                    <span class="more-note">Reaches pages behind a login</span>
-                </summary>
-                <div class="more-body">
-                    <p class="hint" id="loginDemoNote" hidden>Not used in demo mode.</p>
-                    <div class="pair">
-                        <div class="field">
-                            <label for="login_user_input" class="field-label">Username or email</label>
-                            <input type="text" id="login_user_input" name="login_user" class="input" aria-label="Username or email" autocomplete="off">
+            <div class="settings">
+                <div class="setting" role="radiogroup" aria-labelledby="profileLabel">
+                    <span class="setting-label" id="profileLabel">What to test</span>
+                    <div>
+                        <div class="segmented wide">
+                            {% for p in profiles %}
+                            <label class="segment"><input type="radio" id="profile_{{ p.key }}" name="profile" value="{{ p.key }}" data-count="{{ p.count }}" {% if loop.first %}checked{% endif %}><span>{{ p.name }}</span></label>
+                            {% endfor %}
                         </div>
-                        <div class="field">
-                            <label for="login_pass_input" class="field-label">Password</label>
-                            <input type="password" id="login_pass_input" name="login_pass" class="input" aria-label="Password" autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="field">
-                        <label for="login_url_input" class="field-label">Login path</label>
-                        <input type="text" id="login_url_input" name="login_url" class="input mono" aria-label="Login path" placeholder="/login" autocomplete="off">
-                        <p class="hint">Leave empty to find the login form automatically.</p>
+                        {% for p in profiles %}<p class="note" data-profile="{{ p.key }}" {% if not loop.first %}hidden{% endif %}>{{ p.text }} {{ p.count }} scanners.</p>{% endfor %}
                     </div>
                 </div>
-            </details>
-
-            <details class="more">
-                <summary>
-                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                    Files and checks
-                    <span class="more-note">API description, earlier report</span>
-                </summary>
-                <div class="more-body">
-                    <div class="field">
-                        <label for="openapi_spec" class="field-label">OpenAPI or Swagger file</label>
-                        <input type="file" id="openapi_spec" name="openapi_spec" class="file" accept=".json,.yaml,.yml">
-                        <p class="hint">Adds every endpoint in the file to the scan.</p>
-                    </div>
-                    <div class="field">
-                        <label for="previous_report" class="field-label">Earlier report (JSON)</label>
-                        <input type="file" id="previous_report" name="previous_report" class="file" accept=".json">
-                        <p class="hint">The new report shows what is new, fixed and unchanged since then.</p>
-                    </div>
-                    <div class="check">
-                        <input type="checkbox" class="checkbox" id="skip_reachability" name="skip_reachability" value="true">
-                        <label for="skip_reachability">Skip the reachability check</label>
-                        <span class="hint">Starts even if the target does not answer straight away.</span>
+                <div class="setting" role="radiogroup" aria-labelledby="modeLabel">
+                    <span class="setting-label" id="modeLabel">Mode</span>
+                    <div>
+                        <div class="segmented">
+                            <label class="segment"><input type="radio" id="radioReal" name="mode" value="real" {% if not is_demo %}checked{% endif %}><span>Live scan</span></label>
+                            <label class="segment"><input type="radio" id="radioDemo" name="mode" value="demo" {% if is_demo %}checked{% endif %}><span>Demo</span></label>
+                        </div>
+                        <p class="note" data-mode="real">Sends real attack requests to the app. Only scan apps you own or have permission to test.</p>
+                        <p class="note" data-mode="demo" hidden>Shows sample findings without contacting the app. The report is marked as a demo.</p>
                     </div>
                 </div>
-            </details>
+                <div class="setting">
+                    <span class="setting-label">Extras</span>
+                    <div>
+                        <details class="fold" id="loginOptions">
+                            <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Sign in to the app <span class="hint">reaches pages behind a login</span></summary>
+                            <div class="fold-body">
+                                <p class="hint" id="loginDemoNote" hidden>Not used in demo mode.</p>
+                                <div class="pair">
+                                    <div class="field">
+                                        <label for="login_user_input" class="field-label">Username or email</label>
+                                        <input type="text" id="login_user_input" name="login_user" class="input" aria-label="Username or email" autocomplete="off">
+                                    </div>
+                                    <div class="field">
+                                        <label for="login_pass_input" class="field-label">Password</label>
+                                        <input type="password" id="login_pass_input" name="login_pass" class="input" aria-label="Password" autocomplete="off">
+                                    </div>
+                                </div>
+                                <div class="field">
+                                    <label for="login_url_input" class="field-label">Login path</label>
+                                    <input type="text" id="login_url_input" name="login_url" class="input mono" aria-label="Login path" placeholder="/login" autocomplete="off">
+                                    <p class="hint">Leave empty to find the login form automatically.</p>
+                                </div>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Files and checks <span class="hint">API description, earlier report</span></summary>
+                            <div class="fold-body">
+                                <div class="field">
+                                    <label for="openapi_spec" class="field-label">OpenAPI or Swagger file</label>
+                                    <input type="file" id="openapi_spec" name="openapi_spec" class="file" accept=".json,.yaml,.yml">
+                                    <p class="hint">Adds every endpoint in the file to the scan.</p>
+                                </div>
+                                <div class="field">
+                                    <label for="previous_report" class="field-label">Earlier report (JSON)</label>
+                                    <input type="file" id="previous_report" name="previous_report" class="file" accept=".json">
+                                    <p class="hint">The new report shows what is new, fixed and unchanged since then.</p>
+                                </div>
+                                <div class="check">
+                                    <input type="checkbox" class="checkbox" id="skip_reachability" name="skip_reachability" value="true">
+                                    <label for="skip_reachability">Skip the reachability check</label>
+                                    <span class="hint">Starts even if the app does not answer straight away.</span>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
 
             <div class="form-foot">
-                <p class="hint">Public addresses are refused.</p>
+                <p id="scanSummary" aria-live="polite"></p>
                 <button type="submit" class="btn btn-primary btn-large btn-launch-scan">Start scan</button>
             </div>
         </form>
 
-        <section id="scanRun" class="card" aria-labelledby="runTitle" hidden>
+        <section id="scanRun" class="card run" aria-labelledby="runTitle" hidden>
             <div class="run-head">
                 <div>
                     <h2 id="runTitle">Scanning</h2>
-                    <p id="scanStatusTarget" class="run-target mono"></p>
+                    <p id="scanStatusTarget" class="mono"></p>
                 </div>
-                <span id="runClock" class="run-clock" aria-label="Elapsed time">0:00</span>
+                <span id="runClock" class="run-clock" role="timer" aria-label="Elapsed time">0:00</span>
             </div>
             <ol class="run-stages" id="runStages">
                 <li data-stage="connect">Connect</li>
@@ -137,7 +185,11 @@
                 <li data-stage="report">Report</li>
             </ol>
             <p id="scanConsoleText" class="run-now" role="status"></p>
-            <ol id="scanLog" class="run-log" tabindex="0" aria-label="Scan log"></ol>
+            <ul id="runScanners" class="run-scanners" aria-label="Scanners"></ul>
+            <details class="fold">
+                <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Scan log</summary>
+                <ol id="scanLog" class="run-log" tabindex="0" aria-label="Scan log"></ol>
+            </details>
             <div class="run-foot">
                 <button type="button" id="cancelScanBtn" data-testid="cancel-scan" class="btn">Cancel scan</button>
                 <button type="button" id="newScanBtn" class="btn btn-primary" hidden>Back to the form</button>
@@ -145,29 +197,25 @@
         </section>
     </div>
 
-    <aside class="card" aria-labelledby="recentTitle">
-        <div class="card-head">
-            <h2 id="recentTitle">Recent scans</h2>
-            {% if recent_scans %}<a href="/history" class="link-action">All scans</a>{% endif %}
-        </div>
+    <aside aria-labelledby="recentTitle">
+        <h2 id="recentTitle">Recent reports</h2>
         {% if recent_scans %}
-        <ul class="recent">
+        <ul class="rows" style="margin-top: 8px;">
             {% for s in recent_scans %}
             <li>
-                <a href="/report/{{ s.report_id }}">
-                    <span class="recent-target mono" title="{{ s.target }}">{{ s.target }}</span>
-                    <span class="recent-meta">
-                        <span>{{ s.timestamp[:16] }}</span>
-                        {% if s.critical %}<span class="sev sev-critical">{{ s.critical }} critical</span>
-                        {% elif s.high %}<span class="sev sev-high">{{ s.high }} high</span>
-                        {% else %}<span>{{ s.total }} finding{{ '' if s.total == 1 else 's' }}</span>{% endif %}
+                <a href="/report/{{ s.report_id }}" class="row-link">
+                    <span class="row-main">
+                        <span class="row-title mono" title="{{ s.target }}">{{ s.target | replace('http://', '') | replace('https://', '') }}</span>
+                        <span class="row-sub">{{ s.timestamp[:16] }}, {% if s.critical %}<span class="sev sev-critical">{{ s.critical }} critical</span>{% elif s.high %}<span class="sev sev-high">{{ s.high }} high</span>{% else %}{{ s.total }} finding{{ '' if s.total == 1 else 's' }}{% endif %}</span>
                     </span>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                 </a>
             </li>
             {% endfor %}
         </ul>
+        <p style="margin-top: 12px;"><a href="/history" style="display: inline-block; padding: 2px 0;">All reports</a></p>
         {% else %}
-        <p class="empty">Your finished scans appear here.</p>
+        <p class="lede">Finished scans appear here. New to this? Start one of the practice apps from the <code>launch</code> folder and pick it in the form.</p>
         {% endif %}
     </aside>
 </div>

@@ -51,7 +51,7 @@ class ReportBanner(unittest.TestCase):
         self.assertNotIn('data-testid="demo-banner"', _render_report())
 
     def test_search_box_is_labelled(self):
-        html = _render_report()
+        html = _render_report(all_findings=[{"id": "A", "title": "One", "severity": "LOW"}])
         tag = re.search(r'<input[^>]*id="findingSearch"[^>]*>', html).group(0)
         self.assertIn("aria-label=", tag)
 

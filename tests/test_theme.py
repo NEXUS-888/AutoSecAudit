@@ -1,4 +1,5 @@
 """Test dark/light mode toggle feature."""
+import re
 import sys
 sys.path.insert(0, ".")
 
@@ -19,8 +20,10 @@ with app.test_client() as client:
 
 # Test 2: Light theme CSS variables exist
     assert 'data-theme="light"' in html, "Should have [data-theme=light] CSS"
-    assert ("#f8fafc" in html or "#f5f5f7" in html), "Light theme should have light background"
-    assert ("#0f172a" in html or "#1a1a2e" in html), "Light theme should have dark text color"
+    light = html[html.index('[data-theme="light"] {'):]
+    tokens = dict(re.findall(r"--([\w-]+):\s*#([0-9a-f]{6})", light[:light.index("}")]))
+    assert int(tokens["bg"][:2], 16) > 0xE0, "Light theme should have light background"
+    assert int(tokens["text"][:2], 16) < 0x40, "Light theme should have dark text color"
     print("[PASS] Light theme CSS variables defined")
 
 # Test 3: Theme persists via localStorage
@@ -50,17 +53,13 @@ with app.test_client() as client:
     assert 'r="5"' in html, "Should have sun icon circle"
     print("[PASS] Sun (dark mode) and moon (light mode) icons are present")
 
-# Test 6: Light theme component overrides in landing.html
-with app.test_client() as client:
-    resp = client.get("/")
-    html = resp.data.decode("utf-8")
-    assert '[data-theme="light"] .flow-step-node' in html, "Flow step nodes must have light mode styling"
-    assert '[data-theme="light"] .pipeline-meta' in html, "Pipeline meta must have light mode styling"
-    assert '[data-theme="light"] .value-chip-row' in html, "Value chips must have light mode styling"
-    assert '[data-theme="light"] .attack-graph-card' in html, "Attack graph card must have light mode styling"
-    assert '[data-theme="light"] .action-box' in html, "Action CTA box must have light mode styling"
-    assert '[data-theme="light"] .findings-table-wrap' in html, "Findings table must have light mode styling"
-    print("[PASS] All landing page components properly configured for light mode")
+# Test 6: pages take every color from the theme, so nothing stays dark in the light theme
+from pathlib import Path
+for page in [*Path("ui/templates").glob("*.html"), Path("reports/templates/report.html")]:
+    # the print rules of the report set their own light colors
+    source = re.sub(r"@media print \{.*?\n        \}\n", "", page.read_text(encoding="utf-8"), flags=re.S)
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b(?=[;,)\s])", source), f"{page.name} sets a color outside the theme"
+print("[PASS] Pages take their colors from the theme")
 
 # Test 7: PDF Generation and Safe Download Headers
 import os

@@ -1,404 +1,268 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="AutoSecAudit tests web apps on your computer or private network for security flaws and explains how to fix them.">
-    <title>AutoSecAudit — Security testing for your own web apps</title>
-    <link rel="icon" type="image/png" href="/static/favicon.png">
-    <script>
-        document.documentElement.setAttribute('data-theme', localStorage.getItem('autosec-theme') || 'dark');
-        document.documentElement.classList.add('js');
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
-    <style>{{ inline_static('css/app.css') }}</style>
-    <style>
-        html { scroll-behavior: smooth; scroll-padding-top: 88px; }
-        body { overflow-x: hidden; }
-        .topbar-inner, .wrap { max-width: 1280px; }
-        .wrap { margin: 0 auto; padding: 0 24px; }
-        .account form { display: flex; }
+{% extends "_app.html" %}
+{% block title %}Security testing for your own web apps{% endblock %}
+{% block head %}
+<meta name="description" content="AutoSecAudit tests web apps on your computer or private network for security flaws and explains how to fix them.">
+<style>
+    .page { max-width: none; padding: 0; overflow-x: clip; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding-inline: 32px; }
+    .page h2 { font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.024em; text-wrap: balance; }
+    .page .big { margin-top: 16px; max-width: 58ch; font-size: 18px; line-height: 29px; color: var(--text-2); }
+    .band { padding-top: 112px; }
 
-        /* Hero */
-        .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; min-height: calc(100vh - 56px); padding-top: 48px; padding-bottom: 48px; }
-        .hero h1 { font-size: 56px; line-height: 60px; letter-spacing: -0.025em; text-wrap: balance; }
-        .hero-desc { margin-top: 20px; max-width: 540px; font-size: 18px; line-height: 28px; color: var(--text-2); }
-        .value-list { margin-top: 32px; }
-        .value-chip-row { display: grid; grid-template-columns: 144px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
-        .value-chip-row strong { font-weight: 600; }
-        .value-chip-row span { color: var(--text-2); }
-        .hero .actions { margin-top: 32px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 72px; align-items: center; min-height: min(780px, calc(100vh - 65px)); padding-top: 56px; padding-bottom: 56px; }
+    .hero h1 { font-size: clamp(38px, 4.7vw, 64px); line-height: 1.03; letter-spacing: -0.034em; }
+    .hero .big { margin-top: 24px; }
+    .hero .actions { margin-top: 36px; gap: 12px; }
 
-        /* Replay of a scan. The card tilts with the cursor and the three labels drift against it. */
-        .telemetry { position: relative; padding: 40px 0; perspective: 1000px; }
-        .telemetry-console { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28); transition: transform 120ms ease-out; }
-        .console-bar { display: flex; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--raised); }
-        .console-body { display: grid; gap: 20px; padding: 20px; }
-        .console-title { margin-bottom: 8px; font-size: 13px; color: var(--text-3); }
-        .console-counts, .console-merge { display: flex; flex-wrap: wrap; gap: 4px 24px; color: var(--text-2); }
-        .console-counts strong, .console-merge strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-        .scanner-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .scanner-grid > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-        .scanner-grid .sev { color: var(--text-2); }
-        .console-stream { height: 144px; overflow: hidden; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 400 13px/20px var(--mono); color: var(--text-2); }
-        .console-stream .hit { color: var(--critical); }
-        .floating-chip { position: absolute; z-index: 2; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); font-size: 13px; color: var(--text); pointer-events: none; transition: transform 120ms ease-out; }
-        .chip-1 { top: 16px; right: 32px; }
-        .chip-2 { bottom: 16px; left: 24px; }
-        .chip-3 { bottom: 8px; right: 48px; }
-        .caption { font-size: 13px; color: var(--text-3); }
+    /* The x-ray: a sign-in page, and the same page as an attacker sees it, showing only where the light falls.
+       The card tilts with the cursor. */
+    .xray { perspective: 1100px; }
+    .xray-card { position: relative; display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-float); transition: transform 180ms var(--ease); }
+    .layer { grid-area: 1 / 1; display: grid; grid-template-rows: 52px 1fr; }
+    .layer-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; border-bottom: 1px solid var(--line); font: 400 13px/20px var(--mono); color: var(--text-2); }
+    .layer-body { display: grid; grid-template-rows: 40px 76px 76px 48px 1fr; gap: 20px; padding: 32px 40px 36px; }
+    .layer-title { font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -0.015em; }
+    .fake { display: grid; gap: 6px; font-size: 14px; line-height: 20px; font-weight: 550; }
+    .fake span { display: flex; align-items: center; height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--well); font-size: 15px; font-weight: 400; color: var(--text-3); }
+    .fake-btn { display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--raised); font-weight: 600; }
+    .layer-foot { align-self: end; font-size: 14px; line-height: 22px; color: var(--text-3); }
+    .seen { background: var(--accent); color: var(--on-accent); -webkit-mask-image: radial-gradient(circle var(--r, 156px) at var(--x, 50%) var(--y, 38%), black 96%, transparent); mask-image: radial-gradient(circle var(--r, 156px) at var(--x, 50%) var(--y, 38%), black 96%, transparent); }
+    .xray-all .seen { -webkit-mask-image: none; mask-image: none; }
+    .seen .layer-bar { border-color: transparent; color: inherit; }
+    .seen b, .seen .hit { font-weight: 600; color: var(--hit); }
+    .seen .layer-title { font: 500 15px/20px var(--mono); letter-spacing: 0; align-self: center; }
+    .seen .layer-title, .seen .fake, .seen .layer-foot { text-align: center; }
+    .seen .fake { font-weight: 550; }
+    .seen .fake span { justify-content: center; border: 1.5px dashed currentColor; background: none; color: inherit; font: 500 16px/24px var(--mono); }
+    .seen .fake-btn { gap: 10px; border: 1.5px solid currentColor; background: none; font: 500 15px/20px var(--mono); }
+    .seen .layer-foot { color: inherit; font: 400 13px/22px var(--mono); }
+    .xray-help { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; font-size: 14px; line-height: 20px; color: var(--text-3); }
 
-        /* Measured results */
-        .evidence { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; padding-top: 32px; padding-bottom: 32px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-        .evidence dt { color: var(--text-2); }
-        .evidence dd { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
-        .evidence > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-        .evidence .caption { grid-column: 1 / -1; }
+    .result { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px 72px; align-items: end; padding-top: 72px; padding-bottom: 72px; }
+    .result .big { margin: 0; font-size: 16px; line-height: 26px; }
 
-        /* Sections */
-        .section { padding-top: 96px; }
-        .section-head { max-width: 640px; margin-bottom: 32px; }
-        .section h2 { font-size: 32px; line-height: 40px; letter-spacing: -0.015em; }
-        .section-head p { margin-top: 12px; font-size: 16px; line-height: 24px; color: var(--text-2); }
-        .section h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
-        .js .reveal-section { opacity: 0; transform: translateY(12px); transition: opacity 400ms var(--ease), transform 400ms var(--ease); }
-        .js .reveal-section.is-visible { opacity: 1; transform: none; }
+    /* One request, followed from start to finish. The line fills with light as you scroll. */
+    .follow { position: relative; margin-top: 56px; list-style: none; }
+    .follow::before, .follow::after { content: ""; position: absolute; left: 5px; top: 12px; bottom: 40px; width: 2px; background: var(--line-strong); }
+    .follow::after { background: var(--accent); transform: scaleY(var(--lit, 0)); transform-origin: top; }
+    .follow > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px 72px; padding: 0 0 72px 52px; }
+    .follow > li:last-child { padding-bottom: 0; }
+    .follow > li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 10px; width: 12px; height: 12px; border: 2px solid var(--text-3); border-radius: 50%; background: var(--bg); transition: background-color 300ms var(--ease), border-color 300ms var(--ease); }
+    .follow > li.lit::before { border-color: var(--accent); background: var(--accent); }
+    .follow h3 { font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.015em; }
+    .follow p { margin-top: 8px; color: var(--text-2); max-width: 46ch; }
+    .follow .code { padding: 20px 24px; font-size: 14px; line-height: 26px; background: color-mix(in srgb, var(--well) 92%, transparent); }
+    .follow .code b { font-weight: 500; color: var(--critical); }
+    .follow .code i { font-style: normal; color: var(--medium); }
+    .follow .code del { color: var(--text-3); text-decoration: line-through; }
 
-        .flow-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-        .flow-steps { margin-top: 16px; list-style: none; }
-        .flow-step-node { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
-        .flow-step-node span:last-child { color: var(--text-3); text-align: right; }
-        .flow-step-node:last-child { font-weight: 500; }
+    .path { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 48px; list-style: none; }
+    .path li { position: relative; padding: 32px 32px 0 0; border-radius: 0; border-top: 2px solid var(--line-strong); }
+    .path li::before { content: ""; position: absolute; top: -7px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--text-2); }
+    .path li:nth-child(2)::before { background: var(--fill-high); }
+    .path li:nth-child(3)::before { background: var(--fill-medium); }
+    .path li:last-child::before { background: var(--fill-critical); }
+    .path .quiet { box-shadow: none; }
+    .path h3 { font-size: 18px; line-height: 26px; }
+    .path p { margin-top: 4px; color: var(--text-2); }
+    .path .sev { margin-top: 12px; font-size: 14px; }
 
-        .pipeline-track { display: grid; grid-template-columns: repeat(4, 1fr); }
-        .pipeline-card { display: flex; flex-direction: column; padding: 24px; }
-        .pipeline-card + .pipeline-card { border-left: 1px solid var(--line); }
-        .pipeline-num { color: var(--accent-text); font: 500 13px/20px var(--mono); }
-        .pipeline-card h3 { margin-top: 8px; }
-        .pipeline-card p { margin: 8px 0 24px; color: var(--text-2); }
-        .pipeline-meta { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+    .shot { display: block; width: 100%; height: auto; margin-top: 48px; border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--shadow-float); }
+    [data-theme="light"] .shot-dark, [data-theme="dark"] .shot-light { display: none; }
 
-        .attack-path { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; list-style: none; }
-        .graph-node { position: relative; padding: 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); }
-        .graph-node + .graph-node::before { content: ""; position: absolute; right: 100%; top: 50%; width: 40px; height: 1px; background: var(--line-strong); }
-        .graph-node + .graph-node::after { content: ""; position: absolute; right: calc(100% + 4px); top: calc(50% - 3px); width: 6px; height: 6px; border: solid var(--text-3); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
-        .graph-node p { margin-top: 4px; color: var(--text-2); }
-        .graph-node .sev { margin-top: 12px; }
+    .start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 72px; align-items: center; padding: 56px; }
+    .start-form { display: flex; gap: 12px; }
+    .start-form .input { height: 48px; font: 400 16px/24px var(--mono); }
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 48px; padding-bottom: 56px; font-size: 14px; color: var(--text-3); }
 
-        .action-box { margin-top: 96px; padding: 48px; }
-        .action-box h2 { font-size: 24px; line-height: 32px; }
-        .action-form { display: flex; gap: 12px; max-width: 640px; margin-top: 24px; }
-        .action-form .input { height: 44px; font: 400 15px/24px var(--mono); }
-        .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 48px; padding-bottom: 48px; color: var(--text-3); }
-
-        [data-theme="light"] .telemetry-console { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12); }
-        [data-theme="light"] .floating-chip { background: var(--surface); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
-        [data-theme="light"] .flow-step-node, [data-theme="light"] .pipeline-meta, [data-theme="light"] .value-chip-row { border-color: rgba(15, 23, 42, 0.14); }
-        [data-theme="light"] .attack-graph-card, [data-theme="light"] .action-box, [data-theme="light"] .findings-table-wrap { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
-
-        @media (max-width: 1080px) {
-            .topbar .nav { display: none; }
-            .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; min-height: 0; }
-            .flow-compare-grid { grid-template-columns: minmax(0, 1fr); }
-            .pipeline-track, .attack-path { grid-template-columns: 1fr 1fr; }
-            .pipeline-card:nth-child(3) { border-left: 0; }
-            .pipeline-card:nth-child(n + 3) { border-top: 1px solid var(--line); }
-            .graph-node:nth-child(3)::before, .graph-node:nth-child(3)::after { display: none; }
-        }
-        @media (max-width: 640px) {
-            .wrap { padding: 0 16px; }
-            .hero { padding-top: 40px; padding-bottom: 32px; }
-            .hero h1 { font-size: 36px; line-height: 40px; }
-            .hero-desc { font-size: 16px; line-height: 24px; }
-            .value-chip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-            .hero .actions .btn { width: 100%; }
-            .telemetry { padding: 0; }
-            .floating-chip { display: none; }
-            .console-bar { flex-direction: column; gap: 4px; }
-            .scanner-grid { grid-template-columns: minmax(0, 1fr); }
-            .evidence { grid-template-columns: 1fr 1fr; padding-top: 24px; padding-bottom: 24px; }
-            .section { padding-top: 64px; }
-            .section h2 { font-size: 24px; line-height: 32px; }
-            .pipeline-track, .attack-path { grid-template-columns: minmax(0, 1fr); }
-            .attack-path { gap: 12px; }
-            .pipeline-card + .pipeline-card { border-left: 0; border-top: 1px solid var(--line); }
-            .graph-node::before, .graph-node::after { display: none; }
-            .flow-step-node { flex-direction: column; gap: 4px; }
-            .flow-step-node span:last-child { text-align: left; font-weight: 400; }
-            .action-box { margin-top: 64px; padding: 24px 16px; }
-            .action-form { flex-direction: column; }
-            .account .btn-optional { display: none; }
-        }
-    </style>
-</head>
-<body>
-    <header class="topbar">
-        <div class="topbar-inner">
-            <a href="/" class="brand" aria-label="AutoSecAudit home"><img src="/static/logo.jpg" alt=""><span>AutoSecAudit</span></a>
-            <nav class="nav" aria-label="Main">
-                <a href="#why-autosec">Why</a>
-                <a href="#pipeline">How it works</a>
-                <a href="#threat-graph">Attack path</a>
-                <a href="#findings">Findings</a>
-                <a href="/history">History</a>
-            </nav>
-            <div class="account">
-                <button type="button" id="themeToggle" class="btn btn-quiet btn-icon" onclick="toggleTheme()" aria-label="Switch between light and dark theme" title="Switch theme">
-                    <svg id="themeIcon" class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
-                </button>
-                {% if user %}
-                <span class="account-name">{{ user.username }}</span>
-                <form method="POST" action="/logout">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-quiet">Sign out</button>
-                </form>
-                <a href="/scanner" class="btn btn-primary btn-optional">New scan</a>
-                {% else %}
-                <a href="/login" class="btn btn-quiet">Sign in</a>
-                <a href="/register" class="btn btn-optional">Create account</a>
-                {% endif %}
-            </div>
+    @media (max-width: 1000px) {
+        .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; min-height: 0; }
+        .xray, .xray-help { max-width: 560px; }
+        .result, .start { grid-template-columns: minmax(0, 1fr); }
+        .follow > li { grid-template-columns: minmax(0, 1fr); padding-bottom: 56px; }
+        .path { grid-template-columns: 1fr 1fr; row-gap: 48px; }
+    }
+    @media (max-width: 700px) {
+        .wrap { padding-inline: 16px; }
+        .page h2 { font-size: 29px; line-height: 35px; }
+        .page .big { font-size: 16px; line-height: 26px; }
+        .band { padding-top: 72px; }
+        .hero { padding-top: 36px; padding-bottom: 48px; }
+        .hero .actions .btn { flex: 1 1 auto; }
+        .layer-bar { padding: 0 16px; }
+        .layer-body { padding: 24px 20px 28px; }
+        .seen { --r: 122px; }
+        .seen .layer-title { font-size: 13px; }
+        .xray-help { flex-direction: column; align-items: flex-start; }
+        .follow > li { padding-left: 32px; }
+        .follow .code { padding: 16px; font-size: 13px; line-height: 24px; }
+        .path { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+        .path li { padding: 0 0 32px 32px; border-top: 0; border-left: 2px solid var(--line-strong); margin-left: 6px; }
+        .path li:last-child { padding-bottom: 0; }
+        .path li::before { top: 7px; left: -7px; }
+        .start { padding: 28px 20px; }
+        .start-form { flex-direction: column; }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<section class="wrap hero">
+    <div class="quiet">
+        <h1>See your web app the way an attacker does</h1>
+        <p class="big">AutoSecAudit points {{ scanner_count }} scanners at an app on your computer or private network. Each finding comes with the request, what the server answered, and how to fix it.</p>
+        <div class="actions">
+            <a href="/scanner" class="btn btn-primary btn-large">Start a scan</a>
+            <a href="#how" class="btn btn-large">How it works</a>
         </div>
-    </header>
-
-    <main id="main-content">
-        <section class="wrap hero" id="sec-hero">
-            <div>
-                <h1>Attack your own web app before someone else does</h1>
-                <p class="hero-desc">AutoSecAudit runs {{ scanner_count }} scanners against an app on your computer or private network, shows the response that proves each flaw, and explains how to fix it.</p>
-                <div class="value-list">
-                    <div class="value-chip-row"><strong>Shows its proof</strong><span>Each finding keeps the payload and what the server answered</span></div>
-                    <div class="value-chip-row"><strong>Explains the fix</strong><span>Plain-language impact, code examples and OWASP, CWE and PCI DSS references</span></div>
-                    <div class="value-chip-row"><strong>Guards builds</strong><span>Stops a CI build when findings reach the severity you choose</span></div>
-                </div>
-                <div class="actions">
-                    <a href="/scanner" class="btn btn-primary btn-large">Start a scan</a>
-                    <button type="button" class="btn btn-large" onclick="replayScan()">Replay the example</button>
-                </div>
-            </div>
-
-            <div>
-                <div class="telemetry" id="heroConsoleWrapper">
-                    <div class="floating-chip chip-1" id="chip1">SQL injection on /login</div>
-                    <div class="floating-chip chip-2" id="chip2">Exposed /.env file</div>
-                    <div class="floating-chip chip-3" id="chip3">OWASP A03:2021</div>
-                    <div class="telemetry-console" id="telemetryCard">
-                        <div class="console-bar">
-                            <span class="mono">http://127.0.0.1:8080</span>
-                            <span class="caption">Testbed 1, all scanners</span>
-                        </div>
-                        <div class="console-body">
-                            <div>
-                                <p class="console-title">Crawl</p>
-                                <div class="console-counts"><span><strong>17</strong> endpoints</span><span><strong>1</strong> form</span></div>
-                            </div>
-                            <div>
-                                <p class="console-title">Scanners</p>
-                                <div class="scanner-grid">
-                                    <div>SQL injection <span class="sev sev-critical">4</span></div>
-                                    <div>Command injection <span class="sev sev-critical">1</span></div>
-                                    <div>Cross-site scripting <span class="sev sev-high">6</span></div>
-                                    <div>Template injection <span class="sev sev-high">2</span></div>
-                                    <div>Path traversal <span class="sev sev-high">1</span></div>
-                                    <div>Request forgery <span class="sev sev-high">1</span></div>
-                                </div>
-                            </div>
-                            <div>
-                                <p class="console-title">After merging duplicates</p>
-                                <div class="console-merge"><span><strong>35</strong> raw</span><span><strong>28</strong> findings</span><span class="sev sev-critical">4 critical</span><span class="sev sev-high">10 high</span></div>
-                            </div>
-                            <div class="console-stream" id="telemetryStream" aria-hidden="true"></div>
-                        </div>
+    </div>
+    <div>
+        <div class="xray" id="xray">
+            <p class="visually-hidden">An ordinary sign-in page. Under the light it shows what a scan finds: the username ' OR 1=1-- signs in without a password, the form has no CSRF token, scripts can read the session cookie, and the file /.env is public.</p>
+            <div class="xray-card" id="xrayCard" aria-hidden="true">
+                <div class="layer">
+                    <div class="layer-bar">127.0.0.1:8080/login</div>
+                    <div class="layer-body">
+                        <div class="layer-title">Sign in</div>
+                        <div class="fake">Username<span>Username</span></div>
+                        <div class="fake">Password<span>Password</span></div>
+                        <div class="fake-btn">Sign in</div>
+                        <div class="layer-foot">Testbed 1, the practice app that comes with AutoSecAudit</div>
                     </div>
                 </div>
-                <p class="caption">Recorded from a real scan of Testbed 1, the practice app that comes with the project</p>
+                <div class="layer seen">
+                    <div class="layer-bar"><span>POST /login</span><b>302 /dashboard</b></div>
+                    <div class="layer-body">
+                        <div class="layer-title">&lt;form&gt; <b>no CSRF token</b></div>
+                        <div class="fake">SQL injection<span class="hit">' OR 1=1--</span></div>
+                        <div class="fake">Not checked<span>anything</span></div>
+                        <div class="fake-btn"><b>Signed in as admin</b></div>
+                        <div class="layer-foot">Set-Cookie: session_id <b>without HttpOnly</b><br>GET /.env <b>200 JWT_SECRET=...</b></div>
+                    </div>
+                </div>
             </div>
-        </section>
-
-        <div class="wrap">
-            <dl class="evidence" id="metrics">
-                <div><dt>Scanners</dt><dd>{{ scanner_count }}</dd></div>
-                <div><dt>Known flaws found</dt><dd>25 of 25</dd></div>
-                <div><dt>False alarms</dt><dd>0</dd></div>
-                <div><dt>Longest benchmark scan</dt><dd>63 s</dd></div>
-                <p class="caption">Measured on the two bundled testbeds on 15 October 2026. Both were written for this project, so expect different results on other apps.</p>
-            </dl>
         </div>
+        <div class="xray-help">
+            <span>Move the light over the page to see what a scan finds.</span>
+            <button type="button" class="btn btn-small" id="xrayToggle" aria-pressed="false">Show everything</button>
+        </div>
+    </div>
+</section>
 
-        <section class="wrap section reveal-section" id="why-autosec">
-            <div class="section-head">
-                <h2>Reading code finds suspects. Running it finds proof.</h2>
-                <p>Code review and AI assistants work from the source. They cannot see how the running app answers, which is where many flaws show up.</p>
-            </div>
-            <div class="flow-compare-grid">
-                <div class="card card-pad">
-                    <h3>Reading the source</h3>
-                    <ol class="flow-steps">
-                        <li class="flow-step-node"><span>Read the repository</span><span>Text only</span></li>
-                        <li class="flow-step-node"><span>Match risky patterns</span><span>No requests sent</span></li>
-                        <li class="flow-step-node"><span>Flag a possible flaw</span><span>Not confirmed</span></li>
-                        <li class="flow-step-node"><span>Someone checks it by hand</span><span>Slow, easy to skip</span></li>
-                    </ol>
-                </div>
-                <div class="card card-pad">
-                    <h3>Testing the running app</h3>
-                    <ol class="flow-steps">
-                        <li class="flow-step-node"><span>Open the app and follow its links and forms</span><span>What users can reach</span></li>
-                        <li class="flow-step-node"><span>Send a crafted request</span><span>A harmless test payload</span></li>
-                        <li class="flow-step-node"><span>Compare the answer with a normal one</span><span>Content, status and timing</span></li>
-                        <li class="flow-step-node"><span>Report the flaw with its evidence</span><span>Repeat it yourself</span></li>
-                    </ol>
-                </div>
-            </div>
-        </section>
+<section class="wrap result" aria-labelledby="resultTitle">
+    <h2 id="resultTitle">25 of 25 planted flaws found, with no false alarms</h2>
+    <p class="big">Measured on the two practice apps in this project on 15 October 2026. The longest scan took 63 seconds. Both apps were written for AutoSecAudit, so expect different results on yours.</p>
+</section>
 
-        <section class="wrap section reveal-section" id="pipeline">
-            <div class="section-head">
-                <h2>How a scan works</h2>
-                <p>Four steps, from finding the pages to a report you can act on.</p>
-            </div>
-            <div class="card pipeline-track">
-                <div class="pipeline-card">
-                    <span class="pipeline-num">1</span>
-                    <h3>Crawl</h3>
-                    <p>Follows links, forms and scripts. Give it an OpenAPI file and it adds every endpoint in there.</p>
-                    <div class="pipeline-meta">Testbed 1: 17 endpoints</div>
-                </div>
-                <div class="pipeline-card">
-                    <span class="pipeline-num">2</span>
-                    <h3>Test</h3>
-                    <p>{{ scanner_count }} scanners work side by side: injection, access control, tokens, headers, open ports and more.</p>
-                    <div class="pipeline-meta">Testbed 1: 35 raw findings</div>
-                </div>
-                <div class="pipeline-card">
-                    <span class="pipeline-num">3</span>
-                    <h3>Explain</h3>
-                    <p>Merges duplicates, adds OWASP, CWE and PCI DSS references, and writes the fix in plain language.</p>
-                    <div class="pipeline-meta">Testbed 1: 28 after merging</div>
-                </div>
-                <div class="pipeline-card">
-                    <span class="pipeline-num">4</span>
-                    <h3>Compare</h3>
-                    <p>Shows what is new, fixed and unchanged since an earlier scan, and can stop a CI build.</p>
-                    <div class="pipeline-meta mono">--fail-on high</div>
-                </div>
-            </div>
-        </section>
+<section class="wrap band" id="how">
+    <h2>Follow one request through a scan</h2>
+    <p class="big">This is how the sign-in flaw above is found.</p>
+    <ol class="follow" id="follow">
+        <li>
+            <div class="quiet"><h3>Look around</h3><p>It opens the app and follows links, forms and scripts. Add an OpenAPI file and it tests those endpoints too.</p></div>
+            <pre class="code">GET  /        200
+GET  /login   200
+     form: username, password</pre>
+        </li>
+        <li>
+            <div class="quiet"><h3>Send what an attacker would</h3><p>Each field gets a test payload that only has an effect when the flaw is there.</p></div>
+            <pre class="code">POST /login
+     username=<i>' OR 1=1--</i>
+     password=anything</pre>
+        </li>
+        <li>
+            <div class="quiet"><h3>Compare it with a normal answer</h3><p>A strange answer is not enough. It has to differ from what the app says to an ordinary request.</p></div>
+            <pre class="code">wrong password   401 Invalid credentials
+<i>' OR 1=1--</i>       <b>302 /dashboard</b></pre>
+        </li>
+        <li>
+            <div class="quiet"><h3>Explain the fix</h3><p>The report says what an attacker could do, and gives code for Node.js, Python, Nginx or a firewall.</p></div>
+            <pre class="code"><del>"... WHERE username = '" + username + "'"</del>
+"... WHERE username = %s", (username,)</pre>
+        </li>
+    </ol>
+</section>
 
-        <section class="wrap section reveal-section" id="threat-graph">
-            <div class="section-head">
-                <h2>Flaws work together</h2>
-                <p>Two findings from Testbed 1. Together they let an attacker take over a signed-in session. Fix either one and this path is closed.</p>
-            </div>
-            <div class="card card-pad attack-graph-card">
-                <ol class="attack-path">
-                    <li class="graph-node"><h3>A crafted link</h3><p>The victim opens <code>/search?q=</code> with a script in it</p></li>
-                    <li class="graph-node"><h3>Reflected XSS</h3><p>The page runs the script as its own</p><span class="sev sev-high">High</span></li>
-                    <li class="graph-node"><h3>Readable cookie</h3><p><code>session_id</code> is set without HttpOnly</p><span class="sev sev-medium">Medium</span></li>
-                    <li class="graph-node"><h3>Session taken over</h3><p>The script sends the cookie to the attacker</p></li>
-                </ol>
-            </div>
-        </section>
+<section class="wrap band" aria-labelledby="reportTitle">
+    <h2 id="reportTitle">A report you can work through</h2>
+    <p class="big">Start with the worst finding, read the proof, copy the fix, go to the next. Send it as a PDF, a ticket, or a prompt for your AI assistant.</p>
+    <img class="shot shot-dark" src="/static/img/report-dark.webp" width="1440" height="900" loading="lazy" alt="A finding in the report: the list of findings on the left, and the proof and fix for one of them on the right">
+    <img class="shot shot-light" src="/static/img/report-light.webp" width="1440" height="900" loading="lazy" alt="A finding in the report: the list of findings on the left, and the proof and fix for one of them on the right">
+</section>
 
-        <section class="wrap section reveal-section" id="findings">
-            <div class="section-head">
-                <h2>What a finding looks like</h2>
-                <p>Four of the 28 from the same scan, with the evidence the report shows.</p>
-            </div>
-            <div class="card table-wrap findings-table-wrap">
-                <table class="table">
-                    <thead><tr><th>Severity</th><th>Finding</th><th>Evidence</th><th>Confidence</th></tr></thead>
-                    <tbody>
-                        <tr><td><span class="sev sev-critical">Critical</span></td><td>SQL injection, login bypass<br><code>POST /login</code></td><td><code>' OR 1=1--</code> signed in and redirected to <code>/dashboard</code></td><td>High</td></tr>
-                        <tr><td><span class="sev sev-critical">Critical</span></td><td>OS command injection<br><code>POST /api/exec</code></td><td>The server printed <code>AUTOSEC_RCE_TEST</code></td><td>High</td></tr>
-                        <tr><td><span class="sev sev-high">High</span></td><td>Other users' data exposed<br><code>GET /api/users/2</code></td><td>HTTP 200 with another user's balance and email</td><td>High</td></tr>
-                        <tr><td><span class="sev sev-high">High</span></td><td>Exposed admin panel<br><code>/admin</code></td><td>HTTP 200 without signing in</td><td>High</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+<section class="wrap band" aria-labelledby="pathTitle">
+    <h2 id="pathTitle">Small flaws add up</h2>
+    <p class="big">Two findings from the same practice app. Together they let someone take over a signed-in session. Fix either one and the path is closed.</p>
+    <ol class="path">
+        <li class="quiet"><h3>A crafted link</h3><p>The victim opens <code>/search?q=</code> with a script in it.</p></li>
+        <li class="quiet"><h3>Reflected XSS</h3><p>The page runs the script as its own.</p><span class="sev sev-high">High</span></li>
+        <li class="quiet"><h3>Readable cookie</h3><p><code>session_id</code> is set without HttpOnly.</p><span class="sev sev-medium">Medium</span></li>
+        <li class="quiet"><h3>Session taken over</h3><p>The script sends the cookie to the attacker.</p></li>
+    </ol>
+</section>
 
-        <section class="wrap reveal-section" id="sec-audit">
-            <div class="card action-box">
-                <h2>Scan an app</h2>
-                <p class="lede">Local and private addresses only. Try it on a testbed first: open <code>launch\3_testbed_1.bat</code>.</p>
-                <form class="action-form" action="/scanner" method="GET">
-                    <label for="quickScanInput" class="visually-hidden">Target address</label>
-                    <input type="text" id="quickScanInput" name="target" class="input" value="http://127.0.0.1:8080" required autocomplete="off" spellcheck="false">
-                    <button type="submit" class="btn btn-primary btn-large">Set up the scan</button>
-                </form>
-            </div>
-        </section>
-    </main>
+<section class="wrap band" aria-labelledby="startTitle">
+    <div class="card start">
+        <div>
+            <h2 id="startTitle">Scan your app</h2>
+            <p class="lede">Local and private addresses only. To try it first, open <code>launch\3_testbed_1.bat</code> and scan the practice app.</p>
+        </div>
+        <form class="start-form" action="/scanner" method="GET">
+            <label for="quickScanInput" class="visually-hidden">Address of the app</label>
+            <input type="text" id="quickScanInput" name="target" class="input" value="http://127.0.0.1:8080" required autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn btn-primary btn-large">Continue</button>
+        </form>
+    </div>
+</section>
 
-    <footer class="wrap foot">
-        <span>AutoSecAudit</span>
-        <span>Only scan apps you own or have permission to test</span>
-    </footer>
+<footer class="wrap foot"><span>AutoSecAudit</span><span>Only scan apps you own or have permission to test</span></footer>
+{% endblock %}
+{% block scripts %}
+<script>
+/* The light on the sign-in page follows the cursor. Left alone it drifts, so the idea is clear without touching it. */
+(function () {
+    var box = document.getElementById('xray'), card = document.getElementById('xrayCard'), toggle = document.getElementById('xrayToggle');
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var x = 0.5, y = 0.38, tx = x, ty = y, held = false, visible = true;
+    toggle.addEventListener('click', function () {
+        var all = card.classList.toggle('xray-all');
+        toggle.setAttribute('aria-pressed', all);
+        toggle.textContent = all ? 'Back to the light' : 'Show everything';
+    });
+    if (still) return;
+    function follow(e) {
+        var r = box.getBoundingClientRect();
+        held = true;
+        tx = (e.clientX - r.left) / r.width;
+        ty = (e.clientY - r.top) / r.height;
+        if (e.pointerType === 'mouse') card.style.transform = 'rotateX(' + (0.5 - ty) * 9 + 'deg) rotateY(' + (tx - 0.5) * 9 + 'deg)';
+    }
+    box.addEventListener('pointermove', follow);
+    box.addEventListener('pointerdown', follow);
+    box.addEventListener('pointerleave', function () { held = false; card.style.transform = ''; });
+    new IntersectionObserver(function (entries) { visible = entries[0].isIntersecting; }).observe(box);
+    requestAnimationFrame(function move(now) {
+        requestAnimationFrame(move);
+        if (!visible || document.hidden) return;
+        if (!held) { tx = 0.5 + Math.sin(now / 1700) * 0.1; ty = 0.5 + Math.sin(now / 2600 - 0.6) * 0.32; }
+        var ease = held ? 0.22 : 0.05;
+        x += (tx - x) * ease;
+        y += (ty - y) * ease;
+        card.style.setProperty('--x', (x * 100).toFixed(2) + '%');
+        card.style.setProperty('--y', (y * 100).toFixed(2) + '%');
+    });
+}());
 
-    <script>{{ inline_static('js/theme.js') }}</script>
-    <script>
-        /* The scan card tilts towards the cursor */
-        (function () {
-            var wrapper = document.getElementById('heroConsoleWrapper'), card = document.getElementById('telemetryCard');
-            var chips = [['chip1', 18, 6], ['chip2', -16, -6], ['chip3', 14, -6]].map(function (c) { return { el: document.getElementById(c[0]), x: c[1], y: c[2] }; });
-            var waiting = false;
-            if (window.innerWidth <= 1080 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            wrapper.addEventListener('mousemove', function (e) {
-                if (waiting) return;
-                waiting = true;
-                requestAnimationFrame(function () {
-                    var box = wrapper.getBoundingClientRect();
-                    var dx = (e.clientX - box.left) / box.width * 2 - 1, dy = (e.clientY - box.top) / box.height * 2 - 1;
-                    card.style.transform = 'rotateX(' + (-dy * 10).toFixed(2) + 'deg) rotateY(' + (dx * 10).toFixed(2) + 'deg) scale(1.02)';
-                    chips.forEach(function (c) { c.el.style.transform = 'translate(' + dx * c.x + 'px, ' + dy * c.y + 'px)'; });
-                    waiting = false;
-                });
-            });
-            wrapper.addEventListener('mouseleave', function () {
-                card.style.transform = '';
-                chips.forEach(function (c) { c.el.style.transform = ''; });
-            });
-        }());
-
-        /* Lines from the recorded scan */
-        var SCAN_LINES = [
-            'Found 17 endpoints and 1 form',
-            'BOLAIdor finished, 2 findings (1 of 20)',
-            'CommandInjection finished, 1 finding (4 of 20)',
-            'Misconfig finished, 9 findings (10 of 20)',
-            'XSS finished, 6 findings (17 of 20)',
-            'SQLi finished, 4 findings (18 of 20)',
-            'Scan complete, 28 findings, 4 critical'
-        ];
-        var replayTimer;
-        function replayScan() {
-            var stream = document.getElementById('telemetryStream'), next = 0;
-            clearInterval(replayTimer);
-            stream.textContent = '';
-            replayTimer = setInterval(function () {
-                if (next === SCAN_LINES.length) return clearInterval(replayTimer);
-                var line = document.createElement('div');
-                line.textContent = SCAN_LINES[next];
-                if (/critical/.test(SCAN_LINES[next])) line.className = 'hit';
-                stream.appendChild(line);
-                stream.scrollTop = stream.scrollHeight;
-                next += 1;
-            }, 320);
-        }
-        replayScan();
-
-        (function () {
-            var sections = document.querySelectorAll('.reveal-section');
-            var observer = new IntersectionObserver(function (entries) {
-                entries.forEach(function (entry) {
-                    if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
-                });
-            }, { threshold: 0.08 });
-            sections.forEach(function (section) { observer.observe(section); });
-        }());
-    </script>
-</body>
-</html>
+/* The line next to the four steps fills up to the middle of the window */
+(function () {
+    var list = document.getElementById('follow'), steps = Array.from(list.children);
+    function light() {
+        var line = window.innerHeight * 0.62, box = list.getBoundingClientRect();
+        list.style.setProperty('--lit', Math.max(0, Math.min(1, (line - box.top - 12) / (box.height - 52))));
+        steps.forEach(function (step) { step.classList.toggle('lit', step.getBoundingClientRect().top + 16 < line); });
+    }
+    window.addEventListener('scroll', light, { passive: true });
+    window.addEventListener('resize', light);
+    light();
+}());
+</script>
+{% endblock %}
