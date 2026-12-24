@@ -5,8 +5,9 @@ import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import requests
 from flask import Flask, Response
 from werkzeug.serving import make_server
 
@@ -323,6 +324,39 @@ class TestAud64ResponseSizeAndTimeLimits(unittest.TestCase):
                 srv.close()
             except Exception:
                 pass
+
+    def test_aud64_response_built_from_cut_off_headers_is_a_timeout(self):
+        """On Linux, closing the socket at the time limit ends the header read quietly: requests then returns
+        the half-received headers as a finished response. That must count as a timeout, not as an answer.
+
+        Played back here by a send() that returns only once the limit has passed, so it runs the same on every OS.
+        """
+        for status, headers in ((200, {}), (302, {"Location": "/next"})):
+            with self.subTest(status=status):
+                client = ScanHttpClient(
+                    target=self.base_url,
+                    politeness=PolitenessEngine(request_interval_ms=0, max_jitter_ms=0),
+                )
+                cut_off = requests.Response()
+                cut_off.status_code = status
+                cut_off.headers.update(headers)
+                cut_off.raw = MagicMock()
+                calls = []
+
+                def send_past_the_limit(*args, **kwargs):
+                    calls.append(args)
+                    time.sleep(1.3)
+                    return cut_off
+
+                with patch.object(config, "MAX_REQUEST_SECONDS", 1), \
+                        patch.object(requests.Session, "send", side_effect=send_past_the_limit):
+                    resp = client.get(f"{self.base_url}/")
+
+                self.assertIsNone(resp)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(client.requests_timed_out, 1)
+                self.assertEqual(client.requests_failed, 1)
+                cut_off.raw.close.assert_called()
 
     def test_aud64_concurrent_requests_not_serialized_with_positive_pacing(self):
         """With PolitenessEngine(request_interval_ms=50), 5 concurrent GETs to a 2s endpoint overlap.

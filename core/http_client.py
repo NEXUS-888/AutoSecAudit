@@ -905,6 +905,13 @@ class ScanHttpClient:
                         raise requests.exceptions.ReadTimeout("Request exceeded MAX_REQUEST_SECONDS") from exc
                     raise
 
+                # Closing the socket while headers still arrive raises on Windows, but on Linux it reads as a
+                # normal end of data: send() then returns the half-received headers as a finished response.
+                if watchdog.triggered:
+                    watchdog.mark_timed_out(self)
+                    resp.close()
+                    raise requests.exceptions.ReadTimeout("Request exceeded MAX_REQUEST_SECONDS")
+
                 # Check if redirection is required
                 if allow_redirects and resp.is_redirect and "Location" in resp.headers:
                     location = resp.headers["Location"]
