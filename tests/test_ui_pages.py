@@ -13,7 +13,7 @@ from pathlib import Path
 import config
 import core.auth as auth
 from reports.generator import ReportGenerator
-from ui.app import app, scan_jobs
+from ui.app import app, scan_jobs, scan_jobs_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "ui" / "templates"
@@ -215,6 +215,11 @@ class History(_Pages):
 
 
 class RepeatedRequest(_Pages):
+    def setUp(self):
+        super().setUp()
+        with scan_jobs_lock:  # unfinished jobs from other test modules would take the two slots
+            scan_jobs.clear()
+
     def tearDown(self):
         """Let the scans end: only two may run at once, so leftovers would block the next test."""
         deadline = time.time() + 30
