@@ -163,6 +163,18 @@ class TestAUD68ReadmeConfigurationAndAuthDocs(unittest.TestCase):
         self.assertNotIn("120 Automated Tests", self.readme)
         self.assertNotIn("All 120 unit", self.readme)
 
+    def test_readme_links_and_images_exist(self) -> None:
+        """Every file README.md links to or shows is in the project, and every #link has its heading."""
+        links = re.findall(r"\]\(([^)\s]+)\)", self.readme) + re.findall(r'(?:src|srcset|href)="([^"]+)"', self.readme)
+        local = [link for link in links if not re.match(r"[a-z]+:", link)]
+        missing = [link for link in local if not link.startswith("#") and not (ROOT_DIR / link.split("#")[0]).exists()]
+        self.assertEqual(missing, [])
+        headings = {
+            re.sub(r"[^\w\- ]", "", heading.lower()).strip().replace(" ", "-")
+            for heading in re.findall(r"^#+ (.+)$", self.readme, re.M)
+        }
+        self.assertEqual([link for link in local if link.startswith("#") and link[1:] not in headings], [])
+
     def test_readme_documented_defaults_match_config_py(self) -> None:
         """Documented defaults in README.md Configuration table must match config.py."""
         config_text = (ROOT_DIR / "config.py").read_text(encoding="utf-8")

@@ -73,4 +73,4 @@ In PowerShell, set the variable first: `$env:AUTOSEC_ADMIN_PASSWORD = "choose-a-
 | A page stops loading now and then | Chrome sometimes loses connections to this computer, mostly while Docker Desktop runs. Reload the page. A scan that is starting retries by itself. |
 | The target is refused | Only this computer and private network addresses can be scanned. |
 
-Settings are listed in the [README](../README.md#%EF%B8%8F-configuration-reference). Reports are saved in `data/reports`.
+Settings are listed in the [README](../README.md#configuration). Reports are saved in `data/reports`.

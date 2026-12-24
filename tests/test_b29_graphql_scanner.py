@@ -231,9 +231,14 @@ class TestB29GraphQLScanner(unittest.TestCase):
         # Check README.md
         with open("README.md", "r", encoding="utf-8") as f:
             readme_text = f.read()
-        self.assertIn(f"{count} Dynamic Vulnerability Scanner Plugins", readme_text)
-        self.assertIn(f"Executes all {count} scanner plugins concurrently", readme_text)
-        self.assertIn(f"List Discovered Scanner Plugins ({count} Plugins)", readme_text)
+        stated = re.findall(r"\b(\d+) scanners\b", readme_text)
+        self.assertTrue(stated, "README.md must say how many scanners there are")
+        self.assertEqual(set(stated), {str(count)})
+        for key, profile in config.SCAN_PROFILES.items():
+            size = len(profile["plugins"]) if profile["plugins"] else count
+            self.assertRegex(readme_text, rf"\| `{key}` \| {size} \|", f"README.md: wrong size for profile {key}")
+        for plugin in engine.plugins:
+            self.assertIn(f"`{type(plugin).__name__}`", readme_text)
 
         # Check CLAUDE.md
         with open("CLAUDE.md", "r", encoding="utf-8") as f:
