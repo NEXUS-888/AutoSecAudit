@@ -88,7 +88,7 @@ Merging duplicates turned 55 raw alerts into 43 findings. Nmap and Nikto were le
 
 **How to read this:** the apps were written together with the scanner, so the result shows that known flaws are not missed. It does not predict accuracy on other apps. Scan times also vary: in a separate test of 25 scans of App 1, five took about two to four minutes, and four of those missed some findings.
 
-Run it yourself with `python -m benchmark.run_benchmark`. The method and lists for three outside apps are in [benchmark/README.md](benchmark/README.md), the raw data in [benchmark/results/paper](benchmark/results/paper).
+Run it yourself with `python -m benchmark.run_benchmark`. The method and lists for three outside apps are in [benchmark/README.md](benchmark/README.md), the repeated runs behind these numbers in [paper_experiments.py](benchmark/paper_experiments.py).
 
 ## The scanners
 

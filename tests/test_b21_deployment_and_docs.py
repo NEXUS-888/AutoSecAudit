@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -169,6 +170,11 @@ class TestAUD68ReadmeConfigurationAndAuthDocs(unittest.TestCase):
         local = [link for link in links if not re.match(r"[a-z]+:", link)]
         missing = [link for link in local if not link.startswith("#") and not (ROOT_DIR / link.split("#")[0]).exists()]
         self.assertEqual(missing, [])
+        if (ROOT_DIR / ".git").exists():  # a file that is only on this computer is a broken link on GitHub
+            files = [link.split("#")[0] for link in local if not link.startswith("#")]
+            only_here = [f for f in files if not subprocess.run(
+                ["git", "ls-files", "--", f], cwd=ROOT_DIR, capture_output=True, text=True, check=True).stdout]
+            self.assertEqual(only_here, [], "linked in README.md but not in git")
         headings = {
             re.sub(r"[^\w\- ]", "", heading.lower()).strip().replace(" ", "-")
             for heading in re.findall(r"^#+ (.+)$", self.readme, re.M)
