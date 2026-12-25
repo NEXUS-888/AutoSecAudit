@@ -4,12 +4,10 @@ name: AutoSecAudit Security Scan Example
 # scanning with AutoSecAudit, SARIF upload to GitHub Code Scanning, and JUnit reporting.
 
 on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main ]
-  schedule:
-    - cron: '0 2 * * 1'  # Run weekly on Monday at 02:00 UTC
+  # Trigger manually in this repo so scanning the repo's own static HTTP directory
+  # does not mark every push to main as failed. Copy and enable push/PR triggers
+  # when integrating AutoSecAudit as a gate on your target application.
+  workflow_dispatch:
 
 jobs:
   security-audit:
